@@ -225,5 +225,20 @@
       "v1.0.0": "首个正式版：接入 HDSky Windows 客户端每日签到接口，支持 UID/站内信登录、手动 Cookie、定时与手动签到、通知及历史记录；包含 CSRF 刷新、限流和重启防重。41 项离线回归通过，真实账号及 MP 宿主待联调。"
     },
     "release": true
+  },
+  "KeepFrdsChristmas": {
+    "name": "FRDS 圣诞礼盒签到",
+    "description": "使用站点 Cookie 或自定义 Cookie，定时领取每日圣诞礼盒并记录奖励。",
+    "labels": "FRDS,签到,圣诞礼盒",
+    "version": "1.0.0",
+    "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png",
+    "author": "xchenya",
+    "author_url": "https://github.com/xchenya",
+    "level": 2,
+    "system_version": ">=3.0.0",
+    "release": false,
+    "history": {
+      "v1.0.0": "首版。支持每日定时领取、双 Cookie 来源、只读核验和领取记录。"
+    }
   }
 }

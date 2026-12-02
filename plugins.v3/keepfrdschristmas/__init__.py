@@ -1,0 +1,386 @@
+"""PT@KEEPFRDS 圣诞礼盒的 MoviePilot v3 插件。"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import threading
+from datetime import date, datetime
+from functools import partial
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from zoneinfo import ZoneInfo
+
+from apscheduler.triggers.cron import CronTrigger
+from fastapi import Depends
+
+from app.api.dependencies.auth import get_current_active_superuser
+from app.db.oper.site import SiteOper
+from app.sdk.config import settings
+from app.sdk.logging import logger
+from app.sdk.plugin import _PluginBase
+
+try:
+    from app.schemas.types import MessageType
+except ImportError:
+    from app.schemas.types import NotificationType as MessageType
+
+from .site import ClaimUnverified, SiteClient, SiteError
+from .ui import make_form, make_page
+
+
+BEIJING = ZoneInfo("Asia/Shanghai")
+DOMAINS = ("pt.keepfrds.com", "keepfrds.com")
+DEFAULTS = {
+    "enabled": False,
+    "cron": "12 8 * * *",
+    "cookie_source": "site",
+    "custom_cookie": "",
+    "clear_cookie": False,
+    "use_proxy": False,
+    "notify": False,
+}
+
+
+def _flag(value):
+    """将 MP 表单值转换为开关。"""
+    return str(value).strip().lower() in {"true", "1", "yes", "on"}
+
+
+def _read_json(path: Path):
+    """读取本地数据，缺失时返回空字典。"""
+    try:
+        with path.open(encoding="utf-8") as stream:
+            return json.load(stream)
+    except FileNotFoundError:
+        return {}
+
+
+def _write_json(path: Path, value):
+    """用仅当前用户可读写的文件原子替换本地数据。"""
+    temporary = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(value, stream, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def _in_season(day):
+    """活动使用北京时间的十二月一日至二十四日。"""
+    return day.month == 12 and day.day <= 24
+
+
+def _clock(now):
+    """按北京时间记录已经发生的操作。"""
+    return now.strftime("%Y-%m-%d %H:%M:%S")
+
+
+class KeepFrdsChristmas(_PluginBase):
+    """通过 MP 站点或自定义 Cookie 核验和领取每日礼盒。"""
+
+    plugin_name = "FRDS 圣诞礼盒签到"
+    plugin_desc = "定时领取圣诞日历礼盒，查看今日奖励和最近领取记录。"
+    plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
+    plugin_version = "1.0.0"
+    plugin_author = "xchenya"
+    author_url = "https://github.com/xchenya"
+    plugin_config_prefix = "keepfrdschristmas_"
+    plugin_order = 33
+    auth_level = 2
+
+    def __init__(self):
+        super().__init__()
+        self._operation = threading.Lock()
+        self._config = dict(DEFAULTS)
+        self._config_error = None
+        self._trigger = None
+        self._generation = 0
+        self._stopped = False
+
+    def init_plugin(self, config=None):
+        """加载配置，将自定义 Cookie 从可回显的表单配置移出。"""
+        with self._operation:
+            self._generation += 1
+            self._stopped = False
+            incoming = {**DEFAULTS, **(config or {})}
+            public = dict(DEFAULTS)
+            for key in ("enabled", "notify", "use_proxy"):
+                public[key] = _flag(incoming[key])
+            if incoming["cookie_source"] in ("site", "custom"):
+                public["cookie_source"] = incoming["cookie_source"]
+            public["cron"] = str(incoming["cron"] or DEFAULTS["cron"]).strip()
+            self._trigger = None
+            self._config_error = None
+
+            supplied = str(incoming["custom_cookie"] or "")
+            clear = _flag(incoming["clear_cookie"])
+            if supplied or clear:
+                try:
+                    if self.update_config(public) is False:
+                        raise OSError("MoviePilot configuration update failed")
+                    path = self._cookie_path()
+                    if clear:
+                        path.unlink(missing_ok=True)
+                    elif re.search(r"[\x00-\x1f\x7f]", supplied.strip()) or "=" not in supplied:
+                        self._config_error = "自定义 Cookie 格式不正确，请填写浏览器请求头中的 Cookie。"
+                    else:
+                        _write_json(path, {"cookie": supplied.strip()})
+                except Exception:
+                    self._config_error = "保存自定义 Cookie 失败，请检查插件数据目录。"
+            self._config = public
+            try:
+                self._trigger = CronTrigger.from_crontab(public["cron"], timezone=BEIJING)
+            except ValueError:
+                if not self._config_error:
+                    self._config_error = "定时设置无效，请填写五段 Cron 表达式。"
+
+    def get_state(self):
+        """向 MP 报告定时任务的启用状态。"""
+        return self._config["enabled"] and not self._config_error and not self._stopped
+
+    def get_service(self):
+        """由 MoviePilot 调度每日任务。"""
+        if not self.get_state() or self._trigger is None:
+            return []
+        return [{
+            "id": f"{type(self).__name__}.Daily",
+            "name": self.plugin_name,
+            "trigger": self._trigger,
+            "func": partial(self._operate, claim=True, generation=self._generation),
+            "kwargs": {"max_instances": 1, "coalesce": True, "misfire_grace_time": 900},
+        }]
+
+    def stop_service(self):
+        """阻止旧任务发起新的领取。"""
+        self._stopped = True
+
+    def get_api(self):
+        """将刷新和领取按钮绑定到管理员认证接口。"""
+        return [{
+            "path": f"/{type(self).__name__}/{name}",
+            "endpoint": endpoint,
+            "methods": ["POST"],
+            "auth": "bear",
+            "dependencies": [Depends(get_current_active_superuser)],
+            "summary": summary,
+        } for name, endpoint, summary in (
+            ("refresh", self.refresh, "刷新礼盒状态"),
+            ("claim", self.claim, "领取今日礼盒"),
+        )]
+
+    def get_form(self):
+        """返回原生配置页及空白的 Cookie 输入框。"""
+        return make_form(), dict(DEFAULTS)
+
+    def get_page(self):
+        """根据本地核验结果渲染详情页。"""
+        now = datetime.now(BEIJING)
+        state = self._empty_state(now)
+        try:
+            cookie, _ = self._credential()
+            data = _read_json(self._state_path())
+            if data.get("credential") == self._credential_id(cookie):
+                state.update(self._visible_state(data, now))
+        except SiteError as exc:
+            if _in_season(now):
+                state.update(status="unconfigured", notice=str(exc))
+        except (OSError, ValueError):
+            state.update(error="读取本地记录失败，请检查插件数据目录。")
+        except Exception:
+            state.update(error="读取 MoviePilot 站点配置失败。")
+        if self._config_error and not state.get("error"):
+            state["error"] = self._config_error
+        return make_page(state, plugin_id=type(self).__name__)
+
+    def refresh(self):
+        """核验当前活动页，不触发领取。"""
+        return self._operate(claim=False)
+
+    def claim(self):
+        """执行一次有领取资格核验的签到。"""
+        return self._operate(claim=True)
+
+    def _cookie_path(self):
+        """返回插件专用 Cookie 文件路径。"""
+        return self.get_data_path() / "credentials.json"
+
+    def _state_path(self):
+        """返回插件核验和领取记录路径。"""
+        return self.get_data_path() / "calendar.json"
+
+    def _credential(self):
+        """读取明确选择的 Cookie 来源。"""
+        site = None
+        if self._config["cookie_source"] == "custom":
+            cookie = _read_json(self._cookie_path()).get("cookie", "")
+            missing = "请在插件配置中填写自定义 Cookie。"
+        else:
+            sites = SiteOper()
+            cookie = ""
+            for domain in DOMAINS:
+                candidate = sites.get_by_domain(domain)
+                candidate_cookie = str(getattr(candidate, "cookie", "") or "").strip()
+                if candidate_cookie.lower() not in ("", "cookie"):
+                    cookie, site = candidate_cookie, candidate
+                    break
+            missing = "请在 MoviePilot 站点管理中添加 FRDS 并填写 Cookie。"
+        if not cookie:
+            raise SiteError(missing)
+        return cookie, str(getattr(site, "ua", "") or "")
+
+    def _credential_id(self, cookie):
+        """为缓存区分凭据和来源，避免切换账号时显示旧状态。"""
+        source = self._config["cookie_source"]
+        return hashlib.sha256(f"{source}\0{cookie}".encode()).hexdigest()
+
+    def _empty_state(self, now):
+        """构造无缓存时的当日状态。"""
+        return {
+            "status": "unknown" if _in_season(now) else "outside",
+            "day": now.day,
+            "year": now.year,
+            "total": 24,
+            "cookie_source": self._config["cookie_source"],
+        }
+
+    @staticmethod
+    def _visible_state(data, now):
+        """提供状态页所需的数据，过滤账号标识和领取表单。"""
+        snapshot = data.get("snapshot", {})
+        account = data.get("accounts", {}).get(data.get("active_uid"), {})
+        records = account.get("history", {})
+        dates = sorted(records, reverse=True)
+        state = dict(snapshot)
+        if data.get("snapshot_date") != now.date().isoformat():
+            for field in ("status", "reward", "likes", "notice", "can_claim", "error"):
+                state.pop(field, None)
+        state["history"] = [dict(records[key], date=key) for key in dates[:24]]
+        state["last_success_at"] = next(
+            (records[key]["claimed_at"] for key in dates if records[key].get("claimed_at")), None
+        )
+        return state
+
+    @staticmethod
+    def _remember(data, result, now, claimed_at=None, error=None, notice=None):
+        """从站点核验更新日历，并保留已记录的真实领取时间。"""
+        today = now.date().isoformat()
+        uid = result["uid"]
+        account = data.setdefault("accounts", {}).setdefault(uid, {})
+        history = account.setdefault("history", {})
+        doors = list(result.get("site_history", []))
+        if result["status"] == "claimed":
+            doors.append({"day": result["day"], "reward": result.get("reward")})
+        for door in doors:
+            key = date(result["year"], 12, door["day"]).isoformat()
+            record = history.setdefault(key, {"source": "site", "claimed_at": None, "reward": None})
+            if door.get("reward") is not None:
+                record["reward"] = door["reward"]
+        if claimed_at:
+            history[today].update(claimed_at=claimed_at, source="plugin")
+        for key in sorted(history, reverse=True)[48:]:
+            del history[key]
+        if result["status"] == "claimed" or account.get("pending") != today:
+            account.pop("pending", None)
+
+        snapshot = {key: result.get(key) for key in ("status", "opened", "total", "reward", "likes", "can_claim")}
+        if account.get("pending") == today:
+            snapshot["can_claim"] = False
+            notice = "本轮领取结果待核验，可刷新状态或到站点查看。"
+        elif result["status"] == "available" and not result.get("can_claim"):
+            notice = "站点领取按钮暂未识别，可打开活动页手动领取。"
+        snapshot.update(checked_at=_clock(now), error=error, notice=notice)
+        data.update(active_uid=uid, snapshot_date=today, snapshot=snapshot)
+
+    def _operate(self, claim, generation=None):
+        """串行处理手动刷新、手动领取及定时任务。"""
+        if not self._operation.acquire(blocking=False):
+            return {"success": False, "message": "已有礼盒任务正在运行。"}
+        try:
+            now = datetime.now(BEIJING)
+            if self._stopped or (generation is not None and generation != self._generation):
+                return {"success": False, "message": "任务已停止。"}
+            if not _in_season(now) and (claim or now.month != 12):
+                return {"success": True, "message": "活动领取期为北京时间 12 月 1–24 日。"}
+            cookie, user_agent = self._credential()
+            return self._run_site(claim, now, cookie, user_agent)
+        except SiteError as exc:
+            logger.warning(f"{self.plugin_name}：{exc}")
+            return {"success": False, "message": str(exc)}
+        except Exception:
+            logger.error(f"{self.plugin_name}：处理礼盒状态失败，请检查插件数据目录和站点配置。")
+            return {"success": False, "message": "处理礼盒状态失败。"}
+        finally:
+            self._operation.release()
+
+    def _run_site(self, claim, now, cookie, user_agent):
+        """先读取当天礼盒，按需提交一次并独立回读。"""
+        path = self._state_path()
+        data = _read_json(path)
+        credential = self._credential_id(cookie)
+        today = now.date().isoformat()
+        if data.get("credential") != credential:
+            data = {"credential": credential, "accounts": data.get("accounts", {})}
+        proxies = getattr(settings, "PROXY", None) if self._config["use_proxy"] else None
+        try:
+            with SiteClient(cookie, user_agent=user_agent, proxies=proxies) as client:
+                result = client.read(now)
+                checked = datetime.now(BEIJING)
+                self._remember(data, result, now)
+                data["snapshot"]["checked_at"] = _clock(checked)
+                account = data["accounts"][result["uid"]]
+                if (not claim or self._stopped or result["status"] != "available"
+                        or not result.get("can_claim") or account.get("pending") == today
+                        or checked.date() != now.date()):
+                    _write_json(path, data)
+                    return {"success": True, "message": "状态已核验。"}
+
+                account["pending"] = today
+                data["snapshot"]["can_claim"] = False
+                data["snapshot"]["notice"] = "正在核验本轮领取结果。"
+                _write_json(path, data)
+                try:
+                    verified = client.claim(result, checked)
+                except ClaimUnverified as exc:
+                    observed = getattr(exc, "state", None)
+                    if observed and observed.get("uid") == result["uid"] and observed.get("day") == now.day:
+                        self._remember(data, observed, now, error=str(exc))
+                        data["snapshot"]["checked_at"] = _clock(datetime.now(BEIJING))
+                    raise
+                except SiteError:
+                    account.pop("pending", None)
+                    raise
+        except SiteError as exc:
+            snapshot = data.get("snapshot", {}) if data.get("snapshot_date") == today else {}
+            snapshot.update(error=str(exc), can_claim=False)
+            if data.get("accounts", {}).get(data.get("active_uid"), {}).get("pending") == today:
+                snapshot["notice"] = "本轮领取结果待核验，可刷新状态或到站点查看。"
+            data.update(snapshot=snapshot, snapshot_date=today)
+            _write_json(path, data)
+            raise
+
+        confirmed = datetime.now(BEIJING)
+        self._remember(data, verified, now, claimed_at=_clock(confirmed), notice="今日礼盒领取成功。")
+        data["snapshot"]["checked_at"] = _clock(confirmed)
+        _write_json(path, data)
+        logger.info(f"{self.plugin_name}：{today} 礼盒领取成功。")
+        if self._config["notify"]:
+            self._notify(verified.get("reward"), today)
+        return {"success": True, "message": "今日礼盒领取成功。"}
+
+    def _notify(self, reward, today):
+        """通过 MP 通知渠道报告插件确认的领取。"""
+        text = f"{today} 礼盒已领取"
+        if reward is not None:
+            text += f"\n奖励 +{reward:,} 魔力"
+        try:
+            self.post_message(mtype=MessageType.Plugin, title=self.plugin_name, text=text)
+        except Exception:
+            logger.warning(f"{self.plugin_name}：领取成功，MoviePilot 通知发送失败。")
