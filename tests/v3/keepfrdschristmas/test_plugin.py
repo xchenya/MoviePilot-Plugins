@@ -9,15 +9,26 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
+from typing import Generic, TypeVar
 from unittest.mock import patch
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 
 
 ROOT = Path(__file__).resolve().parents[3]
 PLUGIN = "app.plugins.keepfrdschristmas"
+Data = TypeVar("Data")
+
+
+class Response(BaseModel, Generic[Data]):
+    """与宿主三字段协议一致的离线响应。"""
+
+    success: bool
+    message: str = ""
+    data: Data | None = None
 
 
 def fixture_page(claimed, target="/christmas.php", show_note=False):
@@ -59,6 +70,7 @@ class ChristmasPluginTests(unittest.TestCase):
     def setUp(self):
         """为每个用例配置独立数据目录和模拟 HTTP 会话。"""
         directory = Path(self.enterContext(TemporaryDirectory()))
+        self.logfile = directory / "logs/plugins/keepfrdschristmas.log"
 
         class Base:
             def get_data_path(self):
@@ -84,8 +96,9 @@ class ChristmasPluginTests(unittest.TestCase):
         stub("app.plugins", __path__=[str(ROOT / "plugins.v3")])
         stub("app.api.dependencies.auth", get_current_active_superuser=admin)
         stub("app.sdk.plugin", _PluginBase=Base)
-        stub("app.sdk.config", settings=SimpleNamespace(PROXY={}))
+        stub("app.sdk.config", settings=SimpleNamespace(PROXY={}, LOG_PATH=directory / "logs"))
         stub("app.sdk.logging", logger=logging.getLogger(__name__))
+        stub("app.schemas.response", Response=Response)
         stub("app.schemas.types", MessageType=SimpleNamespace(Plugin="plugin"))
         site = SimpleNamespace(cookie="session=fixture-cookie", ua="Fixture Browser")
         stub("app.db.oper.site", SiteOper=lambda: SimpleNamespace(get_by_domain=lambda domain: site))
@@ -138,13 +151,13 @@ class ChristmasPluginTests(unittest.TestCase):
 
     def test_read_and_claim_preserve_receipt_time(self):
         """刷新只读，并保留第一次成功领取的时间。"""
-        self.assertTrue(self.plugin.refresh()["success"])
+        self.assertTrue(self.plugin.refresh().success)
         self.assertEqual(self.methods, ["GET"])
-        self.assertTrue(self.plugin.claim()["success"])
+        self.assertTrue(self.plugin.claim().success)
         self.assertEqual(self.methods, ["GET", "GET", "POST", "GET"])
         self.now += timedelta(minutes=10)
-        self.assertTrue(self.plugin.refresh()["success"])
-        self.assertTrue(self.plugin.claim()["success"])
+        self.assertTrue(self.plugin.refresh().success)
+        self.assertTrue(self.plugin.claim().success)
         self.assertEqual(self.methods.count("POST"), 1)
         view = str(self.plugin.get_page())
         for text in ("今日礼盒已打开", "1 / 24", "+2,511 魔力", "138 人点赞", "10:55:46", "11:05:46"):
@@ -153,17 +166,17 @@ class ChristmasPluginTests(unittest.TestCase):
     def test_pending_claim_survives_reload(self):
         """结果未知时，插件重新加载后仍只核验状态。"""
         self.timeout = True
-        self.assertFalse(self.plugin.claim()["success"])
+        self.assertFalse(self.plugin.claim().success)
         self.assertIn("本轮领取结果待核验", str(self.plugin.get_page()))
         restarted = self.module.KeepFrdsChristmas()
         restarted.init_plugin()
-        self.assertTrue(restarted.claim()["success"])
+        self.assertTrue(restarted.claim().success)
         self.assertEqual(self.methods.count("POST"), 1)
 
     def test_unrecognized_submission_target_is_read_only(self):
         """领取表单指向其他域名时，只接受本站状态读取。"""
         self.target = "https://example.invalid/christmas.php"
-        self.assertTrue(self.plugin.claim()["success"])
+        self.assertTrue(self.plugin.claim().success)
         self.assertEqual(self.methods, ["GET"])
         self.assertIn("站点领取按钮暂未识别", str(self.plugin.get_page()))
 
@@ -183,20 +196,24 @@ class ChristmasPluginTests(unittest.TestCase):
                 self.assertEqual(client.post(path, headers={"Authorization": "Bearer guest"}).status_code, 403)
                 response = client.post(path)
                 self.assertEqual(response.status_code, 200)
-                self.assertTrue(response.json()["success"])
+                self.assertEqual(set(response.json()), {"success", "message", "data"})
+                self.assertIs(response.json()["success"], True)
+                self.assertIsNone(response.json()["data"])
             tile = next(node for node in view_nodes(self.plugin.get_page()) if node.get("props", {}).get("data-gift-day") == 2)
             response = client.post("/api/v1/" + tile["events"]["click"]["api"])
             self.assertEqual(response.status_code, 200)
-            self.assertTrue(response.json()["success"])
+            self.assertEqual(response.json(), {"success": True, "message": "礼盒详情已读取。", "data": None})
+            missing = client.post("/api/v1/plugin/KeepFrdsChristmas/gift/1").json()
+            self.assertEqual(missing, {"success": False, "message": "此日期尚无可回看的礼盒。", "data": None})
 
     def test_beijing_day_and_opened_gift_details(self):
         """UTC 仍为 12 月 1 日时，核验并高亮北京时间 12 月 2 日。"""
         self.now = datetime(2026, 12, 1, 16, 5, tzinfo=timezone.utc)
         self.claimed = True
-        self.assertTrue(self.plugin.refresh()["success"])
-        self.assertFalse(self.plugin.gift(1)["success"])
+        self.assertTrue(self.plugin.refresh().success)
+        self.assertFalse(self.plugin.gift(1).success)
         self.assertEqual(self.note_requests, [])
-        self.assertTrue(self.plugin.gift(2)["success"])
+        self.assertTrue(self.plugin.gift(2).success)
         nodes = list(view_nodes(self.plugin.get_page()))
         tiles = [node for node in nodes if "data-gift-day" in node.get("props", {})]
         self.assertEqual([tile["props"]["data-gift-day"] for tile in tiles], list(range(1, 25)))
@@ -215,7 +232,24 @@ class ChristmasPluginTests(unittest.TestCase):
         jobs = self.plugin.get_service()
         self.assertEqual([job["id"] for job in jobs], ["KeepFrdsChristmas.Once"])
         self.assertEqual(jobs[0]["trigger"].run_date, self.now + timedelta(seconds=2))
-        self.assertTrue(jobs[0]["func"]()["success"])
-        self.assertFalse(jobs[0]["func"]()["success"])
+        self.assertTrue(jobs[0]["func"]().success)
+        self.assertFalse(jobs[0]["func"]().success)
         self.assertFalse(self.plugin.get_state())
         self.assertEqual(self.methods, ["GET", "POST", "GET"])
+
+    def test_logfile_exists_before_any_site_request_and_survives_reload(self):
+        """初次打开日志时文件已存在，重新加载不会覆盖历史。"""
+        self.assertEqual(self.methods, [])
+        self.assertTrue(self.logfile.is_file())
+        self.logfile.write_text("历史日志\n", encoding="utf-8")
+        self.plugin.init_plugin()
+        self.assertEqual(self.logfile.read_text(encoding="utf-8"), "历史日志\n")
+
+    def test_normal_refresh_emits_sanitized_log(self):
+        """正常核验也写出可供排查的结果，且不写入 Cookie。"""
+        self.claimed = True
+        with self.assertLogs(self.module.logger.name, level="INFO") as logs:
+            self.assertTrue(self.plugin.refresh().success)
+        messages = "\n".join(logs.output)
+        self.assertIn("2026-12-02 刷新礼盒状态：今日礼盒已领取", messages)
+        self.assertNotIn("fixture-cookie", messages)

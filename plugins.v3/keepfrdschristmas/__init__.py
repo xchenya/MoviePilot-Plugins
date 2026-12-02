@@ -19,6 +19,7 @@ from fastapi import Depends
 
 from app.api.dependencies.auth import get_current_active_superuser
 from app.db.oper.site import SiteOper
+from app.schemas.response import Response
 from app.sdk.config import settings
 from app.sdk.logging import logger
 from app.sdk.plugin import _PluginBase
@@ -85,13 +86,34 @@ def _clock(now):
     return now.strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _prepare_log_file():
+    """为 MP 的日志查看器准备文件，后续由宿主写入和轮转。"""
+    log_root = getattr(settings, "LOG_PATH", None)
+    if not log_root:
+        return
+    module_parts = __name__.split(".")
+    module_name = (
+        module_parts[2]
+        if len(module_parts) >= 3 and module_parts[:2] == ["app", "plugins"]
+        else Path(__file__).parent.name
+    )
+    path = Path(log_root) / "plugins" / f"{module_name}.log"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch(mode=0o640, exist_ok=False)
+    except FileExistsError:
+        pass
+    except OSError:
+        logger.warning("无法初始化礼盒插件日志文件，请检查 MoviePilot 日志目录的写入权限。")
+
+
 class KeepFrdsChristmas(_PluginBase):
     """通过 MP 站点或自定义 Cookie 核验和领取每日礼盒。"""
 
     plugin_name = "FRDS 圣诞礼盒签到"
     plugin_desc = "定时领取圣诞日历礼盒，查看今日奖励和最近领取记录。"
     plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
-    plugin_version = "1.1.0"
+    plugin_version = "1.1.1"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "keepfrdschristmas_"
@@ -152,6 +174,14 @@ class KeepFrdsChristmas(_PluginBase):
             except ValueError:
                 if not self._config_error:
                     self._config_error = "定时设置无效，请填写五段 Cron 表达式。"
+            _prepare_log_file()
+            if self._config_error:
+                logger.warning("礼盒插件设置异常：%s", self._config_error)
+            else:
+                logger.info(
+                    "礼盒插件 v%s 已加载，定时领取%s。",
+                    self.plugin_version, "已开启" if public["enabled"] else "已关闭",
+                )
 
     def get_state(self):
         """向 MP 报告本次运行或定时任务的启用状态。"""
@@ -194,6 +224,7 @@ class KeepFrdsChristmas(_PluginBase):
             "methods": ["POST"],
             "auth": "bear",
             "dependencies": [Depends(get_current_active_superuser)],
+            "response_model": Response[None],
             "summary": summary,
         } for path, endpoint, summary in (
             ("/refresh", self.refresh, "刷新礼盒状态"),
@@ -225,18 +256,18 @@ class KeepFrdsChristmas(_PluginBase):
             state["error"] = self._config_error
         return make_page(state, plugin_id=type(self).__name__)
 
-    def refresh(self):
+    def refresh(self) -> Response[None]:
         """核验当前活动页，不触发领取。"""
         return self._operate(claim=False)
 
-    def claim(self):
+    def claim(self) -> Response[None]:
         """执行一次有领取资格核验的签到。"""
         return self._operate(claim=True)
 
-    def gift(self, day: int):
+    def gift(self, day: int) -> Response[None]:
         """读取指定日期已经领取的礼盒。"""
         if not 1 <= day <= GIFT_COUNT:
-            return {"success": False, "message": "礼盒日期不在 12 月 1–24 日内。"}
+            return Response(success=False, message="礼盒日期不在 12 月 1–24 日内。")
         return self._operate(claim=False, note_day=day)
 
     def _cookie_path(self):
@@ -337,32 +368,40 @@ class KeepFrdsChristmas(_PluginBase):
         snapshot.update(checked_at=_clock(now), error=error, notice=notice)
         data.update(active_uid=uid, snapshot_date=today, snapshot=snapshot)
 
-    def _operate(self, claim, generation=None, once=False, note_day=None):
+    def _operate(self, claim, generation=None, once=False, note_day=None) -> Response[None]:
         """串行处理手动刷新、手动领取及定时任务。"""
         if not self._operation.acquire(blocking=once):
-            return {"success": False, "message": "已有礼盒任务正在运行。"}
+            return Response(success=False, message="已有礼盒任务正在运行。")
         try:
             now = datetime.now(BEIJING)
             if self._stopped or (generation is not None and generation != self._generation):
-                return {"success": False, "message": "任务已停止。"}
+                return Response(success=False, message="任务已停止。")
             if once:
                 if self._once_at is None:
-                    return {"success": False, "message": "一次性任务已运行。"}
+                    return Response(success=False, message="一次性任务已运行。")
                 self._once_at = None
+            action = "刷新礼盒状态"
+            if claim:
+                action = "保存后运行一次" if once else "核验并领取今日礼盒"
+            elif note_day is not None:
+                action = f"查看 12 月 {note_day} 日礼盒"
             if not _in_season(now) and (claim or now.month != 12):
-                return {"success": True, "message": "活动领取期为北京时间 12 月 1–24 日。"}
+                return Response(success=True, message="活动领取期为北京时间 12 月 1–24 日。")
             cookie, user_agent = self._credential()
-            return self._run_site(claim, now, cookie, user_agent, note_day)
+            result = self._run_site(claim, now, cookie, user_agent, note_day)
+            log_result = logger.info if result.success else logger.warning
+            log_result("%s %s：%s", now.date(), action, result.message)
+            return result
         except SiteError as exc:
             logger.warning(f"{self.plugin_name}：{exc}")
-            return {"success": False, "message": str(exc)}
+            return Response(success=False, message=str(exc))
         except Exception:
             logger.error(f"{self.plugin_name}：处理礼盒状态失败，请检查插件数据目录和站点配置。")
-            return {"success": False, "message": "处理礼盒状态失败。"}
+            return Response(success=False, message="处理礼盒状态失败。")
         finally:
             self._operation.release()
 
-    def _run_site(self, claim, now, cookie, user_agent, note_day=None):
+    def _run_site(self, claim, now, cookie, user_agent, note_day=None) -> Response[None]:
         """先读取当天礼盒，按需提交一次并独立回读。"""
         path = self._state_path()
         data = _read_json(path)
@@ -383,15 +422,16 @@ class KeepFrdsChristmas(_PluginBase):
                     except SiteError as exc:
                         data["snapshot"]["error"] = str(exc)
                         _write_json(path, data)
-                        return {"success": False, "message": str(exc)}
+                        return Response(success=False, message=str(exc))
                     _write_json(path, data)
-                    return {"success": True, "message": "礼盒详情已读取。"}
+                    return Response(success=True, message="礼盒详情已读取。")
                 account = data["accounts"][result["uid"]]
                 if (not claim or self._stopped or result["status"] != "available"
                         or not result.get("can_claim") or account.get("pending") == today
                         or checked.date() != now.date()):
                     _write_json(path, data)
-                    return {"success": True, "message": "状态已核验。"}
+                    message = "今日礼盒已领取。" if result["status"] == "claimed" else "状态已核验。"
+                    return Response(success=True, message=message)
 
                 account["pending"] = today
                 data["snapshot"]["can_claim"] = False
@@ -421,10 +461,9 @@ class KeepFrdsChristmas(_PluginBase):
         self._remember(data, verified, now, claimed_at=_clock(confirmed), notice="今日礼盒领取成功。")
         data["snapshot"]["checked_at"] = _clock(confirmed)
         _write_json(path, data)
-        logger.info(f"{self.plugin_name}：{today} 礼盒领取成功。")
         if self._config["notify"]:
             self._notify(verified.get("reward"), today)
-        return {"success": True, "message": "今日礼盒领取成功。"}
+        return Response(success=True, message="今日礼盒领取成功。")
 
     def _notify(self, reward, today):
         """通过 MP 通知渠道报告插件确认的领取。"""
