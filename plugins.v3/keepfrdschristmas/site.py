@@ -187,12 +187,32 @@ def _claim_form(door, face, day):
     return _ClaimForm(method=method, url=target, fields=tuple(fields))
 
 
-def _parse_page(markup, now):
+def _note_link(door, day):
+    """只识别站点已领取礼盒的只读详情入口。"""
+    if door.tag != "form" or door.get("method", "get").strip().lower() != "get":
+        return False
     try:
-        root = html.fromstring(markup)
+        action = urlsplit(urljoin(PAGE_URL, door.get("action", "")))
+    except ValueError:
+        return False
+    if (action.scheme, action.netloc.lower(), action.path, action.query, action.fragment) != (
+        "https", SITE_HOST, PAGE_PATH, "", "christmas-note"
+    ):
+        return False
+    values = door.xpath('.//input[@type="hidden" and @name="day"]/@value')
+    return values in ([str(day)], [f"{day:02d}"])
+
+
+def _document(markup):
+    """解析站点 HTML 并统一报告无法读取的响应。"""
+    try:
+        return html.fromstring(markup)
     except (etree.ParserError, ValueError):
         raise SiteError("站点返回了无法读取的活动页面。") from None
 
+
+def _parse_page(markup, now):
+    root = _document(markup)
     calendars = root.xpath('//*[@id="christmas-calendar"]')
     uid = _page_account(root)
     if not uid:
@@ -227,10 +247,13 @@ def _parse_page(markup, now):
         day = int(match[1])
         if day in doors or not 1 <= day <= total:
             raise SiteError("站点返回了无法识别的礼盒日期。")
+        status = _door_state(door, label)
         doors[day] = {
-            "status": _door_state(door, label),
+            "day": day,
+            "status": status,
             "reward": _number(label, r"\+\s*([0-9][0-9,]*)\s*魔力"),
             "likes": _number(label, r"(?<![0-9,])([0-9][0-9,]*)\s*人点赞"),
+            "viewable": status == "claimed" and _note_link(door, day),
             "door": door,
             "face": face,
         }
@@ -245,6 +268,10 @@ def _parse_page(markup, now):
         "uid": uid, "year": year, "day": local.day, "opened": opened, "total": total,
         "status": "outside", "reward": None, "likes": None, "can_claim": False,
         "site_history": history,
+        "calendar": [
+            {key: entry[key] for key in ("day", "status", "reward", "likes", "viewable")}
+            for _, entry in sorted(doors.items())
+        ],
     }
     if local.year != year or local.month != 12 or local.day > total:
         return snapshot, None
@@ -256,6 +283,25 @@ def _parse_page(markup, now):
     candidate = _claim_form(entry["door"], entry["face"], local.day) if status == "available" else None
     snapshot.update(status=status, reward=entry["reward"], likes=entry["likes"], can_claim=candidate is not None)
     return snapshot, candidate
+
+
+def _parse_note(markup, uid, day):
+    """从已领取礼盒提取显示数据，不读取表单字段。"""
+    root = _document(markup)
+    notes = root.xpath('//*[@id="christmas-note"]')
+    if _page_account(root) != uid or len(notes) != 1:
+        raise SiteError("站点未返回当前账号的礼盒详情。")
+    note = notes[0]
+    titles = note.xpath('.//*[@id="christmas-note-title"]')
+    if not titles or not re.fullmatch(rf"12\s*月\s*0?{day}\s*日\s*礼盒", _plain(titles[0])):
+        raise SiteError("站点返回的礼盒日期与所选日期不符。")
+    formulas = _with_class(note, "christmas-reward-formula")
+    prompts = _with_class(note, "christmas-prompt")
+    return {
+        "day": day,
+        "formula": _plain(formulas[0])[:512] if formulas else "",
+        "prompt": "".join(prompts[0].itertext()).strip()[:4000] if prompts else "",
+    }
 
 
 def _https_proxy(proxies):
@@ -323,20 +369,34 @@ class SiteClient:
     def close(self):
         self._client.close()
 
-    def read(self, now: datetime) -> dict:
-        self._pending = None
+    def _get_page(self, params=None):
+        """通过同站 GET 读取日历或已领取礼盒。"""
         try:
-            response = self._client.get(PAGE_URL)
+            response = self._client.get(PAGE_URL, params=params)
         except (httpx.HTTPError, httpx.InvalidURL, UnicodeError):
             raise SiteError("读取礼盒页面失败，请检查网络和代理。") from None
         if response.status_code == 401 or _login_redirect(response):
             raise SiteError("站点要求登录，请检查当前 Cookie。")
         if not response.is_success:
             raise SiteError(f"站点读取未成功（HTTP {response.status_code}）。")
-        snapshot, form = _parse_page(response.text, now)
+        return response.text
+
+    def read(self, now: datetime) -> dict:
+        """解析北京时间当天的礼盒，并保留整月已核验状态。"""
+        self._pending = None
+        snapshot, form = _parse_page(self._get_page(), now)
         if form:
             self._pending = (snapshot["uid"], snapshot["year"], snapshot["day"]), form
         return snapshot
+
+    def read_note(self, precheck: dict, day: int, now: datetime) -> dict:
+        """只打开本次日历中已领取的详情入口。"""
+        entry = next((item for item in precheck["calendar"] if item["day"] == day), None)
+        local = _site_time(now)
+        if local.month != 12 or local.year != precheck["year"] or not entry or not entry["viewable"]:
+            raise SiteError("此日期尚无可回看的礼盒。")
+        note = _parse_note(self._get_page({"day": day}), precheck["uid"], day)
+        return {**note, "reward": entry["reward"], "likes": entry["likes"]}
 
     def claim(self, precheck: dict, now: datetime) -> dict:
         identity = (precheck["uid"], precheck["year"], precheck["day"])

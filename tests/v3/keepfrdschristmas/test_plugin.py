@@ -5,33 +5,52 @@ import importlib.util
 import logging
 import sys
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 import httpx
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.testclient import TestClient
 
 
 ROOT = Path(__file__).resolve().parents[3]
 PLUGIN = "app.plugins.keepfrdschristmas"
 
 
-def fixture_page(claimed, target="/christmas.php"):
+def fixture_page(claimed, target="/christmas.php", show_note=False):
     """构造已打开礼盒和用于模拟提交的未打开礼盒。"""
     form = ('method="get" action="/christmas.php#christmas-note"' if claimed
             else f'method="post" action="{target}"')
     status = "已打开 · +2,511 魔力 138 人点赞" if claimed else "打开礼盒"
+    first = '<li><div class="christmas-door christmas-door-expired"><div class="christmas-door-face">01 已过期</div></div></li>'
+    locked = ''.join(
+        '<li><div class="christmas-door christmas-door-locked">'
+        f'<div class="christmas-door-face">{day:02d} 待解锁</div></div></li>'
+        for day in range(3, 25)
+    )
+    note = '''<dialog id="christmas-note"><h2 id="christmas-note-title">12 月 2 日礼盒</h2>
+      <p class="christmas-reward-formula">基础 100 + 示例奖励</p>
+      <p class="christmas-prompt">示例提示词</p>
+      <input type="hidden" name="csrf" value="fixture-like-token"></dialog>''' if show_note else ''
     return f'''<div id="info_block">欢迎回来 <a href="/userdetails.php?id=123">测试用户</a></div>
     <div id="christmas"><p>2026 年 12 月 25 日</p><section id="christmas-calendar">
-      <p class="christmas-progress">已打开 {int(claimed)} / 24</p>
-      <ol class="christmas-doors"><li><form class="christmas-door christmas-door-today" {form}>
+      <p class="christmas-progress">已打开 {int(claimed)} / 24</p>{note}
+      <ol class="christmas-doors">{first}<li><form class="christmas-door christmas-door-today" {form}>
         <input type="hidden" name="day" value="2">
         <input type="hidden" name="csrf" value="fixture-csrf">
         <button class="christmas-door-face">02 {status}</button>
-      </form></li></ol>
+      </form></li>{locked}</ol>
     </section></div>'''
+
+
+def view_nodes(tree):
+    """遍历当前详情页的 Vuetify 节点。"""
+    for node in tree:
+        yield node
+        yield from view_nodes(node.get("content", []))
 
 
 class ChristmasPluginTests(unittest.TestCase):
@@ -45,6 +64,14 @@ class ChristmasPluginTests(unittest.TestCase):
             def get_data_path(self):
                 return directory
 
+            def update_config(self, config):
+                self.saved_config = dict(config)
+                return True
+
+        def admin(authorization: str = Header(default="")):
+            if authorization != "Bearer fixture-admin":
+                raise HTTPException(status_code=403)
+
         host_modules = {}
 
         def stub(name, **attrs):
@@ -55,7 +82,7 @@ class ChristmasPluginTests(unittest.TestCase):
         for name in ("app", "app.api", "app.api.dependencies", "app.db", "app.db.oper", "app.sdk", "app.schemas"):
             stub(name, __path__=[])
         stub("app.plugins", __path__=[str(ROOT / "plugins.v3")])
-        stub("app.api.dependencies.auth", get_current_active_superuser=lambda: None)
+        stub("app.api.dependencies.auth", get_current_active_superuser=admin)
         stub("app.sdk.plugin", _PluginBase=Base)
         stub("app.sdk.config", settings=SimpleNamespace(PROXY={}))
         stub("app.sdk.logging", logger=logging.getLogger(__name__))
@@ -64,6 +91,7 @@ class ChristmasPluginTests(unittest.TestCase):
         stub("app.db.oper.site", SiteOper=lambda: SimpleNamespace(get_by_domain=lambda domain: site))
         if importlib.util.find_spec("apscheduler") is None:
             stub("apscheduler.triggers.cron", CronTrigger=SimpleNamespace(from_crontab=lambda *args, **kwargs: None))
+            stub("apscheduler.triggers.date", DateTrigger=SimpleNamespace)
         self.enterContext(patch.dict(sys.modules, host_modules))
         self.module = importlib.import_module(PLUGIN)
         self.site = importlib.import_module(f"{PLUGIN}.site")
@@ -81,6 +109,7 @@ class ChristmasPluginTests(unittest.TestCase):
         self.claimed = False
         self.timeout = False
         self.methods = []
+        self.note_requests = []
         client = httpx.Client
         self.enterContext(patch.object(httpx, "Client", side_effect=lambda **kwargs: client(
             transport=httpx.MockTransport(self._handle_request), **kwargs,
@@ -100,7 +129,12 @@ class ChristmasPluginTests(unittest.TestCase):
                 raise httpx.ReadTimeout("fixture timeout")
             self.claimed = True
             return httpx.Response(303, headers={"Location": "/christmas.php#christmas-note"})
-        return httpx.Response(200, text=fixture_page(self.claimed, self.target))
+        day = request.url.params.get("day")
+        if day is not None:
+            self.note_requests.append(day)
+            self.assertTrue(self.claimed)
+            self.assertEqual(day, "2")
+        return httpx.Response(200, text=fixture_page(self.claimed, self.target, show_note=day is not None))
 
     def test_read_and_claim_preserve_receipt_time(self):
         """刷新只读，并保留第一次成功领取的时间。"""
@@ -132,3 +166,56 @@ class ChristmasPluginTests(unittest.TestCase):
         self.assertTrue(self.plugin.claim()["success"])
         self.assertEqual(self.methods, ["GET"])
         self.assertIn("站点领取按钮暂未识别", str(self.plugin.get_page()))
+
+    def test_frontend_routes_with_moviepilot_prefix(self):
+        """按宿主的实例前缀规则注册插件接口并请求真实前端路径。"""
+        app = FastAPI()
+        for api in self.plugin.get_api():
+            api.pop("auth")
+            api["path"] = f"/api/v1/plugin/KeepFrdsChristmas{api['path']}"
+            app.add_api_route(**api)
+        with TestClient(app, headers={"Authorization": "Bearer fixture-admin"}) as client:
+            for button in ("刷新状态", "领取今日礼盒"):
+                node = next(node for node in view_nodes(self.plugin.get_page()) if node.get("text") == button)
+                action = node["events"]["click"]["api"]
+                self.assertEqual(action.count("KeepFrdsChristmas"), 1)
+                path = "/api/v1/" + action
+                self.assertEqual(client.post(path, headers={"Authorization": "Bearer guest"}).status_code, 403)
+                response = client.post(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.json()["success"])
+            tile = next(node for node in view_nodes(self.plugin.get_page()) if node.get("props", {}).get("data-gift-day") == 2)
+            response = client.post("/api/v1/" + tile["events"]["click"]["api"])
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.json()["success"])
+
+    def test_beijing_day_and_opened_gift_details(self):
+        """UTC 仍为 12 月 1 日时，核验并高亮北京时间 12 月 2 日。"""
+        self.now = datetime(2026, 12, 1, 16, 5, tzinfo=timezone.utc)
+        self.claimed = True
+        self.assertTrue(self.plugin.refresh()["success"])
+        self.assertFalse(self.plugin.gift(1)["success"])
+        self.assertEqual(self.note_requests, [])
+        self.assertTrue(self.plugin.gift(2)["success"])
+        nodes = list(view_nodes(self.plugin.get_page()))
+        tiles = [node for node in nodes if "data-gift-day" in node.get("props", {})]
+        self.assertEqual([tile["props"]["data-gift-day"] for tile in tiles], list(range(1, 25)))
+        self.assertEqual(tiles[1]["props"]["aria-current"], "date")
+        self.assertEqual(tiles[1]["events"]["click"]["api"], "plugin/KeepFrdsChristmas/gift/2")
+        self.assertEqual(self.note_requests, ["2"])
+        for expected in ("2026-12-02 · 北京时间", "12 月 2 日礼盒", "基础 100 + 示例奖励", "示例提示词"):
+            self.assertIn(expected, str(nodes))
+        self.assertNotIn("fixture-like-token", str(nodes))
+        self.assertNotIn("POST", self.methods)
+
+    def test_run_once_is_consumed_with_daily_disabled(self):
+        """一次性开关保存时复位，日常任务关闭时也可以执行。"""
+        self.plugin.init_plugin({"enabled": False, "run_once": True})
+        self.assertFalse(self.plugin.saved_config["run_once"])
+        jobs = self.plugin.get_service()
+        self.assertEqual([job["id"] for job in jobs], ["KeepFrdsChristmas.Once"])
+        self.assertEqual(jobs[0]["trigger"].run_date, self.now + timedelta(seconds=2))
+        self.assertTrue(jobs[0]["func"]()["success"])
+        self.assertFalse(jobs[0]["func"]()["success"])
+        self.assertFalse(self.plugin.get_state())
+        self.assertEqual(self.methods, ["GET", "POST", "GET"])

@@ -1,6 +1,6 @@
 """使用 MoviePilot v3 原生组件渲染礼盒和配置页面。"""
 
-from .site import PAGE_URL
+from .site import GIFT_COUNT, PAGE_URL
 
 _PINE = "#32795f"
 _CRANBERRY = "#a43f54"
@@ -14,6 +14,13 @@ _STATUS_TEXT = {
     "locked": "今日礼盒待解锁",
     "outside": "当前不在活动期",
     "unconfigured": "请先配置 Cookie",
+}
+_DOOR_TEXT = {
+    "claimed": "已打开",
+    "available": "可领取",
+    "expired": "已过期",
+    "locked": "待解锁",
+    "unknown": "待核验",
 }
 
 
@@ -88,50 +95,33 @@ def _action(text, icon, path=None, *, color=None, variant="tonal", disabled=Fals
 
 
 def _hero(state, status, plugin_id):
+    """把活动倒数与当天操作放在日历上方。"""
     claimed = status == "claimed"
     available = status == "available"
     accent = _PINE if claimed else _CRANBERRY
-    today_detail = f"12 月 {state['day']} 日" if status != "outside" and state.get("day") else None
-    opened = state.get("opened")
-    total = state.get("total") or 24
-    progress = []
-    if isinstance(opened, int):
-        progress = [
-            _node(
-                "div",
-                f"{opened} / {total}",
-                props={
-                    "class": "text-body-2 font-weight-medium text-medium-emphasis mb-2",
-                    "style": {"fontVariantNumeric": "tabular-nums"},
-                },
-            ),
-            _node(
-                "VProgressLinear",
-                props={
-                    "modelValue": opened,
-                    "max": total,
-                    "color": _PINE,
-                    "bgOpacity": 0.15,
-                    "height": 5,
-                    "rounded": True,
-                    "aria-label": "礼盒开启进度",
-                },
-            ),
-        ]
-
     heading = [
-        _node("div", "今日礼盒状态", props={"class": "text-body-2 text-medium-emphasis"}),
         _node(
             "h2",
-            _STATUS_TEXT[status],
+            "圣诞倒数日历",
             props={
-                "class": "font-weight-bold mt-1",
-                "style": {"fontSize": "clamp(1.2rem, 3.8vw, 1.65rem)", "lineHeight": 1.3},
+                "class": "font-weight-bold",
+                "style": {"fontSize": "clamp(1.35rem, 4vw, 1.8rem)", "lineHeight": 1.2},
             },
         ),
+        _node("div", _STATUS_TEXT[status], props={"class": "text-body-2 font-weight-medium mt-2"}),
+        _node("div", f"{state['today']} · 北京时间", props={"class": "text-caption text-medium-emphasis mt-1"}),
     ]
-    if today_detail:
-        heading.append(_node("div", today_detail, props={"class": "text-caption text-medium-emphasis mt-1"}))
+    hours = (state.get("countdown") or 0) // 3600
+    days, hours = divmod(hours, 24)
+    countdown = []
+    if state.get("countdown"):
+        countdown = [_node("div", props={"class": "ml-sm-auto"}, content=[
+            _node("div", "距离圣诞节", props={"class": "text-caption text-medium-emphasis"}),
+            _node("div", f"{days} 天 {hours} 小时", props={
+                "class": "font-weight-bold text-h6",
+                "style": {"fontVariantNumeric": "tabular-nums"},
+            }),
+        ])]
 
     action_path = f"plugin/{plugin_id}"
     actions = [_action("刷新状态", "mdi-refresh", f"{action_path}/refresh", variant="outlined")]
@@ -164,14 +154,14 @@ def _hero(state, status, plugin_id):
             props={
                 "class": "pa-4 pa-sm-5",
                 "style": {
-                    "background": f"linear-gradient(120deg, {accent}15, transparent 75%)",
+                    "background": "linear-gradient(116deg, #32795f29, #a43f540d 72%, transparent)",
                     "borderBottom": f"1px solid {_LINE}",
                 },
             },
             content=[
                 _node(
                     "div",
-                    props={"class": "d-flex align-center ga-3"},
+                    props={"class": "d-flex align-center flex-wrap ga-3"},
                     content=[
                         _node(
                             "VAvatar",
@@ -184,9 +174,9 @@ def _hero(state, status, plugin_id):
                             ],
                         ),
                         _node("div", content=heading),
+                        *countdown,
                     ],
                 ),
-                *([_node("div", props={"class": "mt-4"}, content=progress)] if progress else []),
             ],
         ),
         _node(
@@ -210,6 +200,91 @@ def _hero(state, status, plugin_id):
             ],
         ),
     )
+
+
+def _gift_tile(day, gift, state, plugin_id):
+    """渲染日期格，已领取的礼盒可以回看。"""
+    gift_date = f"{state['year']}-12-{day:02d}"
+    today = state["today"] == gift_date
+    status = state["status"] if today else gift.get("status", "locked" if state["today"] < gift_date else "unknown")
+    status = status if status in _DOOR_TEXT else "unknown"
+    viewable = status == "claimed" and gift.get("viewable")
+    claimable = today and status == "available" and state.get("can_claim")
+    path = f"plugin/{plugin_id}/gift/{day}" if viewable else f"plugin/{plugin_id}/claim"
+    clickable = viewable or claimable
+    accent = _PINE if status == "claimed" else _CRANBERRY
+    highlighted = today or status == "claimed"
+    tile = _node("VBtn" if clickable else "div", props={
+        "data-gift-day": day,
+        "aria-current": "date" if today else None,
+        "aria-label": f"12 月 {day} 日，{_DOOR_TEXT[status]}",
+        "class": "rounded-lg px-1 py-2 d-flex align-center justify-center text-center",
+        "style": {
+            "width": "100%", "minWidth": 0, "height": "100%", "minHeight": "92px",
+            "border": f"1px solid {accent if today else _LINE}",
+            "background": f"{accent}18" if highlighted else "rgba(var(--v-theme-on-surface), .035)",
+        },
+        **({"variant": "flat", "ripple": True} if clickable else {}),
+    }, content=[_node("div", content=[
+        _node("div", f"{day:02d}", props={"class": "text-h6 font-weight-bold"}),
+        _node("div", _DOOR_TEXT[status], props={"class": "text-caption text-medium-emphasis"}),
+        *([_node("div", _reward(gift["reward"]), props={"class": "text-caption font-weight-medium"})]
+          if status == "claimed" and gift.get("reward") is not None else []),
+        *([_node("div", f"{gift['likes']:,} 人点赞", props={"class": "text-caption text-medium-emphasis"})]
+          if status == "claimed" and isinstance(gift.get("likes"), int) else []),
+    ])])
+    if clickable:
+        tile["events"] = {"click": {"api": path, "method": "POST", "params": {}}}
+    return tile
+
+
+def _gift_note(note):
+    """在日期格上方显示礼盒奖励和可选中的提示词。"""
+    details = [_node("div", _reward(note.get("reward")), props={"class": "text-subtitle-1 font-weight-bold"})]
+    if isinstance(note.get("likes"), int):
+        details.append(_node("div", f"{note['likes']:,} 人点赞", props={"class": "text-caption text-medium-emphasis"}))
+    if note.get("formula"):
+        details.append(_node("div", note["formula"], props={"class": "text-body-2 mt-2"}))
+    if note.get("prompt"):
+        details.extend([
+            _node("div", "提示词", props={"class": "text-caption text-medium-emphasis mt-3"}),
+            _node("div", note["prompt"], props={
+                "class": "text-body-2 mt-1",
+                "style": {"whiteSpace": "pre-wrap", "overflowWrap": "anywhere", "userSelect": "text"},
+            }),
+        ])
+    return _node("details", props={"open": True, "class": "mb-4 pa-3 rounded-lg",
+                                  "style": {"border": f"1px solid {_LINE}", "background": "#32795f12"}},
+                 content=[_node("summary", f"12 月 {note['day']} 日礼盒", props={"class": "font-weight-bold"}),
+                          _node("div", props={"class": "mt-2"}, content=details)])
+
+
+def _calendar(state, plugin_id):
+    """用自适应网格呈现 24 天，未核验的日期显示待核验。"""
+    gifts = {entry["day"]: entry for entry in (state.get("calendar") or [])}
+    opened = state.get("opened")
+    total = state.get("total") or GIFT_COUNT
+    progress = f"{opened} / {total}" if isinstance(opened, int) else f"— / {total}"
+    progress_bar = []
+    if isinstance(opened, int):
+        progress_bar = [_node("VProgressLinear", props={
+            "modelValue": opened, "max": total, "color": _PINE, "height": 4, "rounded": True,
+            "class": "mt-2 mb-4", "aria-label": "礼盒开启进度",
+        })]
+    return _panel(_node("section", props={"class": "pa-4 pa-sm-5", "aria-label": "十二月礼盒"}, content=[
+        _node("div", props={"class": "d-flex align-center justify-space-between flex-wrap ga-2 mb-2"}, content=[
+            _node("h3", "十二月礼盒", props={"class": "text-subtitle-1 font-weight-bold"}),
+            _node("div", props={"class": "d-flex align-center ga-1 text-caption text-medium-emphasis"}, content=[
+                _node("span", "已打开"), _node("span", progress),
+            ]),
+        ]),
+        *progress_bar,
+        *([_gift_note(state["note"])] if state.get("note") else []),
+        _node("div", props={"style": {
+            "display": "grid", "gridTemplateColumns": "repeat(auto-fit, minmax(min(100%, 92px), 1fr))",
+            "gap": "8px",
+        }}, content=[_gift_tile(day, gifts.get(day, {}), state, plugin_id) for day in range(1, GIFT_COUNT + 1)]),
+    ]))
 
 
 def _history(records):
@@ -277,7 +352,7 @@ def make_page(state, plugin_id="KeepFrdsChristmas"):
                 },
             )
         )
-    content.extend([_hero(state, status, plugin_id), _history(state.get("history") or [])])
+    content.extend([_hero(state, status, plugin_id), _calendar(state, plugin_id), _history(state.get("history") or [])])
     return [_node("div", props={"class": "d-flex flex-column ga-4"}, content=content)]
 
 
@@ -336,6 +411,10 @@ def make_form():
                     ),
                 ),
                 _option(grid, _field("VSwitch", "enabled", "自动领取", hideDetails=True, color="primary")),
+                _option(grid, _field(
+                    "VSwitch", "run_once", "保存后运行一次", color="primary",
+                    hint="保存后核验并领取当天礼盒，开关自动复位。", persistentHint=True,
+                )),
                 _option(grid, _field("VSwitch", "use_proxy", "使用 MoviePilot 代理", hideDetails=True, color="primary")),
                 _option(grid, _field("VSwitch", "notify", "领取成功后通知", hideDetails=True, color="primary")),
             ],
