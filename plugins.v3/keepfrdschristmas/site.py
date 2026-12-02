@@ -126,16 +126,27 @@ def _submit_label(control):
     return " ".join(filter(None, (label, control.get("aria-label"), control.get("title"))))
 
 
-def _claim_form(door, face, day):
+def _claim_form(door, face, today):
     forms = [door] if door.tag == "form" else door.xpath(".//form")
     if len(forms) != 1:
         return None
     form = forms[0]
+    dates = face.xpath(".//time/@datetime")
+    if dates and dates != [today.isoformat()]:
+        return None
+    date_button = (
+        bool(dates) and face.tag == "button"
+        and (face.get("name"), face.get("value")) == ("action", "open")
+    )
     options = []
     controls = form.xpath(".//input | .//button | .//select | .//textarea")
     for control in controls:
         kind = control.get("type", "submit" if control.tag == "button" else "text").lower()
         if kind != "submit" or control.get("disabled") is not None:
+            continue
+        # The site's date button also displays a like count as part of its label.
+        if date_button and control is face:
+            options.append(control)
             continue
         label = _submit_label(control)
         if CLAIM_TEXT.search(label) and not NON_CLAIM_TEXT.search(label):
@@ -148,7 +159,9 @@ def _claim_form(door, face, day):
 
     method = (submit.get("formmethod") or form.get("method", "get")).strip().upper()
     encoding = submit.get("formenctype") or form.get("enctype", "application/x-www-form-urlencoded")
-    if method not in {"GET", "POST"} or encoding.lower() != "application/x-www-form-urlencoded":
+    if method not in {"GET", "POST"} or (date_button and method != "POST"):
+        return None
+    if encoding.lower() != "application/x-www-form-urlencoded":
         return None
     try:
         action = urlsplit(urljoin(PAGE_URL, submit.get("formaction") or form.get("action", "")))
@@ -175,7 +188,7 @@ def _claim_form(door, face, day):
     if method == "POST":
         day_values.extend(parse_qs(action.query).get("day", []))
     if len(day_values) > 1 or any(
-        value.isascii() and value.isdigit() and value.lstrip("0") != str(day)
+        value.isascii() and value.isdigit() and value.lstrip("0") != str(today.day)
         for value in day_values
     ):
         return None
@@ -280,7 +293,7 @@ def _parse_page(markup, now):
         raise SiteError("站点未显示可识别的今日礼盒状态。")
 
     status = entry["status"]
-    candidate = _claim_form(entry["door"], entry["face"], local.day) if status == "available" else None
+    candidate = _claim_form(entry["door"], entry["face"], local.date()) if status == "available" else None
     snapshot.update(status=status, reward=entry["reward"], likes=entry["likes"], can_claim=candidate is not None)
     return snapshot, candidate
 

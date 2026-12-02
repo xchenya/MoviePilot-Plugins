@@ -35,7 +35,10 @@ def fixture_page(claimed, target="/christmas.php", show_note=False):
     """构造已打开礼盒和用于模拟提交的未打开礼盒。"""
     form = ('method="get" action="/christmas.php#christmas-note"' if claimed
             else f'method="post" action="{target}"')
-    status = "已打开 · +2,511 魔力 138 人点赞" if claimed else "打开礼盒"
+    status = "已打开 · +2,511 魔力" if claimed else "今日可打开"
+    submit = '' if claimed else ' name="action" value="open" aria-current="date"'
+    fields = '' if claimed else '''<input type="hidden" name="csrf_token" value="fixture-csrf">
+        <input type="hidden" name="season_year" value="2026">'''
     first = '<li><div class="christmas-door christmas-door-expired"><div class="christmas-door-face">01 已过期</div></div></li>'
     locked = ''.join(
         '<li><div class="christmas-door christmas-door-locked">'
@@ -50,9 +53,11 @@ def fixture_page(claimed, target="/christmas.php", show_note=False):
     <div id="christmas"><p>2026 年 12 月 25 日</p><section id="christmas-calendar">
       <p class="christmas-progress">已打开 {int(claimed)} / 24</p>{note}
       <ol class="christmas-doors">{first}<li><form class="christmas-door christmas-door-today" {form}>
-        <input type="hidden" name="day" value="2">
-        <input type="hidden" name="csrf" value="fixture-csrf">
-        <button class="christmas-door-face">02 {status}</button>
+        <input type="hidden" name="day" value="2">{fields}
+        <button type="submit" class="christmas-door-face" id="christmas-door-2"{submit}>
+          <time datetime="2026-12-02">02</time><span>{status}</span>
+          <span class="christmas-door-likes">138 人点赞</span>
+        </button>
       </form></li>{locked}</ol>
     </section></div>'''
 
@@ -137,7 +142,7 @@ class ChristmasPluginTests(unittest.TestCase):
         self.assertEqual(request.url.path, "/christmas.php")
         self.assertEqual(request.headers["cookie"], "session=fixture-cookie")
         if request.method == "POST":
-            self.assertEqual(request.content, b"day=2&csrf=fixture-csrf")
+            self.assertEqual(request.content, b"day=2&csrf_token=fixture-csrf&season_year=2026&action=open")
             if self.timeout:
                 raise httpx.ReadTimeout("fixture timeout")
             self.claimed = True
@@ -153,6 +158,13 @@ class ChristmasPluginTests(unittest.TestCase):
         """刷新只读，并保留第一次成功领取的时间。"""
         self.assertTrue(self.plugin.refresh().success)
         self.assertEqual(self.methods, ["GET"])
+        tiles = {
+            node["props"]["data-gift-day"]: node
+            for node in view_nodes(self.plugin.get_page())
+            if "data-gift-day" in node.get("props", {})
+        }
+        self.assertEqual(tiles[2]["events"]["click"]["api"], "plugin/KeepFrdsChristmas/claim")
+        self.assertNotIn("events", tiles[3])
         self.assertTrue(self.plugin.claim().success)
         self.assertEqual(self.methods, ["GET", "GET", "POST", "GET"])
         self.now += timedelta(minutes=10)
@@ -178,6 +190,14 @@ class ChristmasPluginTests(unittest.TestCase):
         self.target = "https://example.invalid/christmas.php"
         self.assertTrue(self.plugin.claim().success)
         self.assertEqual(self.methods, ["GET"])
+        self.assertIn("站点领取按钮暂未识别", str(self.plugin.get_page()))
+
+    def test_button_for_different_date_cannot_be_submitted(self):
+        """即使礼盒上显示今天的数字，日期字段不符时也不提交。"""
+        page = fixture_page(False).replace('datetime="2026-12-02"', 'datetime="2026-12-03"')
+        with patch.object(self.site.SiteClient, "_get_page", return_value=page):
+            self.assertTrue(self.plugin.claim().success)
+        self.assertEqual(self.methods, [])
         self.assertIn("站点领取按钮暂未识别", str(self.plugin.get_page()))
 
     def test_frontend_routes_with_moviepilot_prefix(self):

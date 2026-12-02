@@ -230,7 +230,7 @@
     "name": "FRDS 圣诞礼盒签到",
     "description": "使用站点 Cookie 或自定义 Cookie，定时领取每日圣诞礼盒并记录奖励。",
     "labels": "FRDS,签到,圣诞礼盒",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png",
     "author": "xchenya",
     "author_url": "https://github.com/xchenya",
@@ -238,6 +238,7 @@
     "system_version": ">=3.0.0",
     "release": false,
     "history": {
+      "v1.1.2": "按北京时间识别活动页当天的日期按钮，修复按钮显示点赞数时无法签到的问题。",
       "v1.1.1": "初始化插件日志文件并记录日常核验，修复日志 404 和按钮响应格式不兼容。",
       "v1.1.0": "修复详情页操作路由 404，增加保存后运行一次及北京时间礼盒日历，可回看已领取礼盒的奖励和提示词。",
       "v1.0.0": "首版。支持每日定时领取、双 Cookie 来源、只读核验和领取记录。"
