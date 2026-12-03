@@ -8,6 +8,7 @@ xchenya 的 [MoviePilot](https://github.com/jxxghp/MoviePilot) 第三方插件�
 
 | 插件 | 目录 | 版本 | 状态 |
 |---|---|---|---|
+| [GameGamePT 自动抽奖](./plugins.v3/gamegameptlottery/README.md) | `plugins.v3/gamegameptlottery` | `1.0.0` | 定时与手动抽奖、余额和费用限制、每日奖品统计 |
 | [FRDS 圣诞礼盒签到](./plugins.v3/keepfrdschristmas/README.md) | `plugins.v3/keepfrdschristmas` | `1.1.2` | 双 Cookie 来源、按北京时间匹配日期按钮、保存后运行和 24 格礼盒日历 |
 | [天空社区客户端签到](./plugins.v3/hdskycommunitysign/README.md) | `plugins.v3/hdskycommunitysign` | `1.2.0` | 直接登录、只读余额与 Cookie 检测、自定义签到重试及每日统计；已离线验证，待真实联调 |
 | [不可躺自动抽奖](./plugins.v3/tangptlottery/README.md) | `plugins.v3/tangptlottery` | `1.1.2` | 每日目标最高 2000 抽、魔力保护、奖品通知；手动凭据、连接诊断与分区表单；待宿主及站点联调 |

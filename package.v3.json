@@ -226,6 +226,21 @@
     },
     "release": true
   },
+  "GameGamePTLottery": {
+    "name": "GameGamePT 自动抽奖",
+    "description": "GGPT 幸运大转盘定时抽奖，支持魔力保留、结果通知和每日奖品统计。",
+    "labels": "GameGamePT,GGPT,幸运大转盘,抽奖",
+    "version": "1.0.0",
+    "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png",
+    "author": "xchenya",
+    "author_url": "https://github.com/xchenya",
+    "level": 2,
+    "system_version": ">=3.0.0",
+    "release": true,
+    "history": {
+      "v1.0.0": "首版。支持定时与手动抽奖、双 Cookie 来源、只读连通性检查、费用与余额保护、奖品统计及待核对结果暂停。已完成离线回归，真实扣费待联调。"
+    }
+  },
   "KeepFrdsChristmas": {
     "name": "FRDS 圣诞礼盒签到",
     "description": "使用站点 Cookie 或自定义 Cookie，定时领取每日圣诞礼盒并记录奖励。",
