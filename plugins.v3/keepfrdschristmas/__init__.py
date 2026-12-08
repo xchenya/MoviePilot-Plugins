@@ -124,7 +124,7 @@ class KeepFrdsChristmas(_PluginBase):
     plugin_name = "FRDS 圣诞礼盒签到"
     plugin_desc = "定时领取圣诞日历礼盒，查看今日奖励和最近领取记录。"
     plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
-    plugin_version = "1.3.0"
+    plugin_version = "1.3.1"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "keepfrdschristmas_"

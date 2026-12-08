@@ -99,6 +99,7 @@ def _action(text, icon, path, *, primary=False, disabled=False):
         props={
             "prependIcon": icon,
             "class": "frds-action frds-action--primary" if primary else "frds-action",
+            "color": "",
             "variant": "flat" if primary else "outlined",
             "disabled": disabled,
             "rounded": "lg",
@@ -129,6 +130,7 @@ def _hero(state, status, plugin_id):
         if blocked:
             actions.append(_node("VBtn", "打开活动页", props={
                 "class": "frds-action",
+                "color": "",
                 "href": f"{PAGE_URL}#christmas-calendar",
                 "target": "_blank",
                 "rel": "noopener noreferrer",

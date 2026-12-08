@@ -1,3 +1,9 @@
+/* The host card already clips this page to the dialog's outer corners. */
+:global(.v-dialog > .v-overlay__content > .v-card:has(> .v-card-text > .frds-view)) {
+  --app-overlay-border: 0 solid transparent;
+  --frds-overview-top-radius: 0px;
+}
+
 .frds-view {
   container: frds / inline-size;
   --frds-surface: rgb(var(--v-theme-surface));
@@ -23,17 +29,26 @@
   box-shadow: 0 12px 30px -26px rgb(13 55 40 / 45%);
 }
 
+.frds-view :deep(.frds-card:has(> .frds-hero)) {
+  border: 0;
+  border-start-start-radius: var(--frds-overview-top-radius, 18px);
+  border-start-end-radius: var(--frds-overview-top-radius, 18px);
+  box-shadow: none;
+}
+
 .frds-view :deep(.frds-hero) {
+  --frds-hero-ink: #183c2e;
+  --frds-hero-muted: #36594b;
+  --frds-hero-line: rgb(32 87 61 / 25%);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 18px;
   padding: var(--frds-pad);
-  color: #f5fbf7;
+  color: var(--frds-hero-ink);
   background:
-    radial-gradient(ellipse at 93% 0%, rgb(228 194 117 / 24%), transparent 52%),
-    radial-gradient(ellipse at 0% 100%, rgb(76 157 114 / 27%), transparent 55%),
-    linear-gradient(115deg, #102f28, #1b4437 70%, #24483a);
+    radial-gradient(ellipse at 0% 0%, rgb(255 255 255 / 62%), transparent 54%),
+    linear-gradient(112deg, #edf8f0, #daeee1 60%, #c6e4d3);
 }
 
 .frds-view :deep(.frds-heading),
@@ -49,14 +64,15 @@
   flex: 0 0 48px;
   place-items: center;
   height: 48px;
-  border: 1px solid rgb(255 255 255 / 25%);
+  border: 1px solid var(--frds-hero-line);
   border-radius: 14px;
-  color: #ffe7aa;
-  background: rgb(255 255 255 / 9%);
+  color: #285a43;
+  background: rgb(255 255 255 / 47%);
 }
 
 .frds-view :deep(.frds-heading h2) {
   margin: 0;
+  color: var(--frds-hero-ink);
   font-size: clamp(1.35rem, 3cqi, 2rem);
   font-weight: 750;
   line-height: 1.2;
@@ -64,7 +80,7 @@
 
 .frds-view :deep(.frds-heading p) {
   margin: 4px 0 0;
-  color: #d8e8df;
+  color: var(--frds-hero-muted);
   font-size: .82rem;
 }
 
@@ -83,8 +99,8 @@
   min-height: 34px;
   padding: 4px 10px;
   border-radius: 9px;
-  background: rgb(255 255 255 / 12%);
-  color: #e1eee7;
+  background: rgb(255 255 255 / 53%);
+  color: var(--frds-hero-muted);
   font-size: .81rem;
   font-weight: 600;
 }
@@ -97,16 +113,23 @@
   background: currentColor;
 }
 
-.frds-view :deep(.frds-overview-status--claimed) { color: #bff1d3; }
-.frds-view :deep(.frds-overview-status--available) { color: #ffe4a0; }
+.frds-view :deep(.frds-overview-status--claimed) {
+  background: #d2ebdb;
+  color: #214e39;
+}
+
+.frds-view :deep(.frds-overview-status--available) {
+  background: #faedcf;
+  color: #624719;
+}
 
 .frds-view :deep(.frds-action) {
   min-height: 34px;
   height: auto;
   padding-inline: 10px;
-  border-color: rgb(255 255 255 / 38%);
+  border-color: var(--frds-hero-line);
   background-color: transparent;
-  color: #f5fbf7;
+  color: var(--frds-hero-ink);
   font-size: .82rem;
   letter-spacing: normal;
   transition-property: box-shadow, transform;
@@ -122,15 +145,15 @@
   display: grid;
   gap: 4px 14px;
   padding: 13px 17px;
-  border: 1px solid rgb(255 255 255 / 23%);
+  border: 1px solid var(--frds-hero-line);
   border-radius: 14px;
-  background: rgb(255 255 255 / 8%);
-  color: #def0e5;
+  background: rgb(255 255 255 / 40%);
+  color: var(--frds-hero-muted);
   font-size: .8rem;
 }
 
 .frds-view :deep(.frds-countdown strong) {
-  color: #fff0c8;
+  color: var(--frds-hero-ink);
   font-size: clamp(1.13rem, 2.6cqi, 1.55rem);
   font-variant-numeric: tabular-nums;
 }
