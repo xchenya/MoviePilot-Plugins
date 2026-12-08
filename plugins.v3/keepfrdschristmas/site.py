@@ -310,10 +310,14 @@ def _parse_note(markup, uid, day):
         raise SiteError("站点返回的礼盒日期与所选日期不符。")
     formulas = _with_class(note, "christmas-reward-formula")
     prompts = _with_class(note, "christmas-prompt")
+    rewards = _with_class(note, "christmas-reward")
+    like_buttons = note.xpath('.//button[@name="action"]')
     return {
         "day": day,
         "formula": _plain(formulas[0])[:512] if formulas else "",
         "prompt": "".join(prompts[0].itertext()).strip()[:4000] if prompts else "",
+        "reward": _number(_plain(rewards[0]), r"已领取\s*([\d,]+)\s*魔力") if rewards else None,
+        "likes": _number(" ".join(_plain(button) for button in like_buttons), r"点赞\s*[·・]\s*([\d,]+)\s*人"),
     }
 
 
@@ -409,7 +413,10 @@ class SiteClient:
         if local.month != 12 or local.year != precheck["year"] or not entry or not entry["viewable"]:
             raise SiteError("此日期尚无可回看的礼盒。")
         note = _parse_note(self._get_page({"day": day}), precheck["uid"], day)
-        return {**note, "reward": entry["reward"], "likes": entry["likes"]}
+        for field in ("reward", "likes"):
+            if note[field] is None:
+                note[field] = entry[field]
+        return note
 
     def claim(self, precheck: dict, now: datetime) -> dict:
         identity = (precheck["uid"], precheck["year"], precheck["day"])

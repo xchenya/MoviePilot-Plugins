@@ -238,27 +238,6 @@ def _gift_tile(day, gift, state, plugin_id):
     return tile
 
 
-def _gift_note(note):
-    """在日期格上方显示礼盒奖励和可选中的提示词。"""
-    details = [_node("div", _reward(note.get("reward")), props={"class": "text-subtitle-1 font-weight-bold"})]
-    if isinstance(note.get("likes"), int):
-        details.append(_node("div", f"{note['likes']:,} 人点赞", props={"class": "text-caption text-medium-emphasis"}))
-    if note.get("formula"):
-        details.append(_node("div", note["formula"], props={"class": "text-body-2 mt-2"}))
-    if note.get("prompt"):
-        details.extend([
-            _node("div", "提示词", props={"class": "text-caption text-medium-emphasis mt-3"}),
-            _node("div", note["prompt"], props={
-                "class": "text-body-2 mt-1",
-                "style": {"whiteSpace": "pre-wrap", "overflowWrap": "anywhere", "userSelect": "text"},
-            }),
-        ])
-    return _node("details", props={"open": True, "class": "mb-4 pa-3 rounded-lg",
-                                  "style": {"border": f"1px solid {_LINE}", "background": "#32795f12"}},
-                 content=[_node("summary", f"12 月 {note['day']} 日礼盒", props={"class": "font-weight-bold"}),
-                          _node("div", props={"class": "mt-2"}, content=details)])
-
-
 def _calendar(state, plugin_id):
     """用自适应网格呈现 24 天，未核验的日期显示待核验。"""
     gifts = {entry["day"]: entry for entry in (state.get("calendar") or [])}
@@ -279,7 +258,6 @@ def _calendar(state, plugin_id):
             ]),
         ]),
         *progress_bar,
-        *([_gift_note(state["note"])] if state.get("note") else []),
         _node("div", props={"style": {
             "display": "grid", "gridTemplateColumns": "repeat(auto-fit, minmax(min(100%, 92px), 1fr))",
             "gap": "8px",

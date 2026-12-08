@@ -46,8 +46,10 @@ def fixture_page(claimed, target="/christmas.php", show_note=False):
         for day in range(3, 25)
     )
     note = '''<dialog id="christmas-note"><h2 id="christmas-note-title">12 月 2 日礼盒</h2>
+      <p class="christmas-reward">已领取 <strong>2,511</strong> 魔力</p>
       <p class="christmas-reward-formula">基础 100 + 示例奖励</p>
       <p class="christmas-prompt">示例提示词</p>
+      <button name="action" value="like">点赞 · 140 人</button>
       <input type="hidden" name="csrf" value="fixture-like-token"></dialog>''' if show_note else ''
     return f'''<div id="info_block">欢迎回来 <a href="/userdetails.php?id=123">测试用户</a></div>
     <div id="christmas"><p>2026 年 12 月 25 日</p><section id="christmas-calendar">
@@ -222,7 +224,9 @@ class ChristmasPluginTests(unittest.TestCase):
             tile = next(node for node in view_nodes(self.plugin.get_page()) if node.get("props", {}).get("data-gift-day") == 2)
             response = client.post("/api/v1/" + tile["events"]["click"]["api"])
             self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.json(), {"success": True, "message": "礼盒详情已读取。", "data": None})
+            self.assertEqual(response.json(), {"success": True, "message": "礼盒详情已读取。", "data": {
+                "day": 2, "reward": 2511, "likes": 140, "formula": "基础 100 + 示例奖励", "prompt": "示例提示词",
+            }})
             missing = client.post("/api/v1/plugin/KeepFrdsChristmas/gift/1").json()
             self.assertEqual(missing, {"success": False, "message": "此日期尚无可回看的礼盒。", "data": None})
 
@@ -233,17 +237,27 @@ class ChristmasPluginTests(unittest.TestCase):
         self.assertTrue(self.plugin.refresh().success)
         self.assertFalse(self.plugin.gift(1).success)
         self.assertEqual(self.note_requests, [])
-        self.assertTrue(self.plugin.gift(2).success)
+        gift = self.plugin.gift(2)
+        self.assertTrue(gift.success)
         nodes = list(view_nodes(self.plugin.get_page()))
         tiles = [node for node in nodes if "data-gift-day" in node.get("props", {})]
         self.assertEqual([tile["props"]["data-gift-day"] for tile in tiles], list(range(1, 25)))
         self.assertEqual(tiles[1]["props"]["aria-current"], "date")
         self.assertEqual(tiles[1]["events"]["click"]["api"], "plugin/KeepFrdsChristmas/gift/2")
         self.assertEqual(self.note_requests, ["2"])
-        for expected in ("2026-12-02 · 北京时间", "12 月 2 日礼盒", "基础 100 + 示例奖励", "示例提示词"):
-            self.assertIn(expected, str(nodes))
-        self.assertNotIn("fixture-like-token", str(nodes))
+        self.assertIn("2026-12-02 · 北京时间", str(nodes))
+        self.assertNotIn("示例提示词", str(nodes))
+        self.assertNotIn("fixture-like-token", gift.model_dump_json())
         self.assertNotIn("POST", self.methods)
+
+    def test_gift_rejects_a_note_for_another_day(self):
+        """站点回错日期时，详情弹窗不展示其他礼盒的内容。"""
+        markup = fixture_page(True, show_note=True).replace("12 月 2 日礼盒", "12 月 6 日礼盒")
+        with patch.object(self.site.SiteClient, "_get_page", return_value=markup):
+            response = self.plugin.gift(2)
+        self.assertFalse(response.success)
+        self.assertIsNone(response.data)
+        self.assertIn("日期与所选日期不符", response.message)
 
     def test_run_once_is_consumed_with_daily_disabled(self):
         """一次性开关保存时复位，日常任务关闭时也可以执行。"""
