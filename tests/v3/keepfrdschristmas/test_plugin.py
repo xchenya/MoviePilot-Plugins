@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
 from typing import Generic, TypeVar
 from unittest.mock import patch
+from urllib.parse import parse_qs
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException
@@ -31,7 +32,7 @@ class Response(BaseModel, Generic[Data]):
     data: Data | None = None
 
 
-def fixture_page(claimed, target="/christmas.php", show_note=False):
+def fixture_page(claimed, target="/christmas.php", show_note=False, *, liked=False, like_target="/christmas.php"):
     """构造已打开礼盒和用于模拟提交的未打开礼盒。"""
     form = ('method="get" action="/christmas.php#christmas-note"' if claimed
             else f'method="post" action="{target}"')
@@ -45,12 +46,17 @@ def fixture_page(claimed, target="/christmas.php", show_note=False):
         f'<div class="christmas-door-face">{day:02d} 待解锁</div></div></li>'
         for day in range(3, 25)
     )
-    note = '''<dialog id="christmas-note"><h2 id="christmas-note-title">12 月 2 日礼盒</h2>
+    note = f'''<dialog id="christmas-note"><h2 id="christmas-note-title">12 月 2 日礼盒</h2>
       <p class="christmas-reward">已领取 <strong>2,511</strong> 魔力</p>
       <p class="christmas-reward-formula">基础 100 + 示例奖励</p>
       <p class="christmas-prompt">示例提示词</p>
-      <button name="action" value="like">点赞 · 140 人</button>
-      <input type="hidden" name="csrf" value="fixture-like-token"></dialog>''' if show_note else ''
+      <form method="post" action="{like_target}">
+        <input type="hidden" name="csrf_token" value="fixture-like-token">
+        <input type="hidden" name="season_year" value="2026">
+        <input type="hidden" name="day" value="2">
+        <button type="submit" name="action" value="{'unlike' if liked else 'like'}"
+            aria-pressed="{str(liked).lower()}">点赞 · {141 if liked else 140} 人</button>
+      </form></dialog>''' if show_note else ''
     return f'''<div id="info_block">欢迎回来 <a href="/userdetails.php?id=123">测试用户</a></div>
     <div id="christmas"><p>2026 年 12 月 25 日</p><section id="christmas-calendar">
       <p class="christmas-progress">已打开 {int(claimed)} / 24</p>{note}
@@ -137,6 +143,10 @@ class ChristmasPluginTests(unittest.TestCase):
         self.target = "/christmas.php"
         self.claimed = False
         self.timeout = False
+        self.liked = False
+        self.like_target = "/christmas.php"
+        self.like_unconfirmed = False
+        self.like_actions = []
         self.methods = []
         self.note_requests = []
         client = httpx.Client
@@ -153,6 +163,18 @@ class ChristmasPluginTests(unittest.TestCase):
         self.assertEqual(request.url.path, "/christmas.php")
         self.assertEqual(request.headers["cookie"], "session=fixture-cookie")
         if request.method == "POST":
+            fields = parse_qs(request.content.decode("ascii"))
+            action = fields["action"][0]
+            if action in ("like", "unlike"):
+                self.assertTrue(self.claimed)
+                self.assertEqual(fields, {
+                    "action": [action], "csrf_token": ["fixture-like-token"], "season_year": ["2026"], "day": ["2"],
+                })
+                self.assertEqual(request.headers["referer"], "https://pt.keepfrds.com/christmas.php?day=2")
+                self.like_actions.append(action)
+                if not self.like_unconfirmed:
+                    self.liked = action == "like"
+                return httpx.Response(303, headers={"Location": "/christmas.php?day=2#christmas-note"})
             self.assertEqual(request.content, b"day=2&csrf_token=fixture-csrf&season_year=2026&action=open")
             if self.timeout:
                 raise httpx.ReadTimeout("fixture timeout")
@@ -163,7 +185,9 @@ class ChristmasPluginTests(unittest.TestCase):
             self.note_requests.append(day)
             self.assertTrue(self.claimed)
             self.assertEqual(day, "2")
-        return httpx.Response(200, text=fixture_page(self.claimed, self.target, show_note=day is not None))
+        return httpx.Response(200, text=fixture_page(
+            self.claimed, self.target, show_note=day is not None, liked=self.liked, like_target=self.like_target,
+        ))
 
     def test_read_and_claim_preserve_receipt_time(self):
         """刷新只读，并保留第一次成功领取的时间。"""
@@ -262,9 +286,49 @@ class ChristmasPluginTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json(), {"success": True, "message": "礼盒详情已读取。", "data": {
                 "day": 2, "reward": 2511, "likes": 140, "formula": "基础 100 + 示例奖励", "prompt": "示例提示词",
+                "liked": False, "can_like": True,
             }})
             missing = client.post("/api/v1/plugin/KeepFrdsChristmas/gift/1").json()
             self.assertEqual(missing, {"success": False, "message": "此日期尚无可回看的礼盒。", "data": None})
+            like_path = "/api/v1/plugin/KeepFrdsChristmas/gift/2/like"
+            self.assertEqual(client.post(like_path, json={"liked": True}, headers={"Authorization": "Bearer guest"}).status_code, 403)
+            liked = client.post(like_path, json={"liked": True}).json()
+            self.assertTrue(liked["success"])
+            self.assertTrue(liked["data"]["liked"])
+            self.assertEqual(liked["data"]["likes"], 141)
+            self.assertNotIn("fixture-like-token", str(liked))
+            self.assertIn("141 人点赞", str(self.plugin.get_page()))
+            self.assertTrue(client.post(like_path, json={"liked": True}).json()["success"])
+            unliked = client.post(like_path, json={"liked": False}).json()
+            self.assertTrue(unliked["success"])
+            self.assertFalse(unliked["data"]["liked"])
+            self.assertEqual(unliked["data"]["likes"], 140)
+            self.assertEqual(self.like_actions, ["like", "unlike"])
+
+    def test_unsupported_like_target_stays_read_only(self):
+        self.claimed = True
+        self.like_target = "https://example.invalid/christmas.php"
+        note = self.plugin.gift(2)
+        self.assertEqual(note.data.likes, 140)
+        self.assertFalse(note.data.can_like)
+        response = self.plugin.set_gift_like(2, self.module.GiftLikeRequest(liked=True))
+        self.assertFalse(response.success)
+        self.assertNotIn("POST", self.methods)
+
+    def test_unverified_like_is_not_repeated(self):
+        self.claimed = True
+        self.like_unconfirmed = True
+        response = self.plugin.set_gift_like(2, self.module.GiftLikeRequest(liked=True))
+        self.assertFalse(response.success)
+        self.assertIn("尚未确认点赞状态", response.message)
+        self.assertEqual(self.methods, ["GET", "GET", "POST", "GET"])
+
+    def test_countdown_uses_the_beijing_christmas_boundary(self):
+        self.now = datetime(2026, 12, 24, 15, 59, 58, 250000, tzinfo=timezone.utc)
+        countdown = [node for node in view_nodes(self.plugin.get_page()) if node["component"] == "FrdsCountdown"]
+        self.assertEqual([node["props"]["remainingMs"] for node in countdown], [1750])
+        self.now += timedelta(seconds=2)
+        self.assertFalse(any(node["component"] == "FrdsCountdown" for node in view_nodes(self.plugin.get_page())))
 
     def test_beijing_day_and_opened_gift_details(self):
         """UTC 仍为 12 月 1 日时，核验并高亮北京时间 12 月 2 日。"""

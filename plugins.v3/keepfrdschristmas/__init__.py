@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from fastapi import Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 
 from app.api.dependencies.auth import get_current_active_superuser
 from app.db.oper.site import SiteOper
@@ -109,13 +109,21 @@ def _prepare_log_file():
 
 
 class GiftDetails(BaseModel):
-    """站点已领取礼盒的只读详情。"""
+    """站点已领取礼盒的详情和点赞状态。"""
 
     day: int
     reward: int | None
     likes: int | None
+    liked: bool | None
+    can_like: bool
     formula: str
     prompt: str
+
+
+class GiftLikeRequest(BaseModel):
+    """客户端请求的目标点赞状态。"""
+
+    liked: StrictBool
 
 
 class KeepFrdsChristmas(_PluginBase):
@@ -124,7 +132,7 @@ class KeepFrdsChristmas(_PluginBase):
     plugin_name = "FRDS 圣诞礼盒签到"
     plugin_desc = "定时领取圣诞日历礼盒，查看今日奖励和最近领取记录。"
     plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
-    plugin_version = "1.3.1"
+    plugin_version = "1.3.2"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "keepfrdschristmas_"
@@ -241,6 +249,7 @@ class KeepFrdsChristmas(_PluginBase):
             ("/refresh", self.refresh, "刷新礼盒状态", Response[None]),
             ("/claim", self.claim, "领取今日礼盒", Response[None]),
             ("/gift/{day}", self.gift, "查看已领取礼盒", Response[GiftDetails]),
+            ("/gift/{day}/like", self.set_gift_like, "设置礼盒点赞状态", Response[GiftDetails]),
         )]
 
     @classmethod
@@ -286,6 +295,12 @@ class KeepFrdsChristmas(_PluginBase):
             return Response(success=False, message="礼盒日期不在 12 月 1–24 日内。")
         return self._operate(claim=False, note_day=day)
 
+    def set_gift_like(self, day: int, request: GiftLikeRequest) -> Response[GiftDetails]:
+        """为指定日期的已领取礼盒点赞或取消点赞。"""
+        if not 1 <= day <= GIFT_COUNT:
+            return Response(success=False, message="礼盒日期不在 12 月 1–24 日内。")
+        return self._operate(claim=False, note_day=day, liked=request.liked)
+
     def _cookie_path(self):
         """返回插件专用 Cookie 文件路径。"""
         return self.get_data_path() / "credentials.json"
@@ -327,7 +342,7 @@ class KeepFrdsChristmas(_PluginBase):
             "day": now.day,
             "year": now.year,
             "today": now.date().isoformat(),
-            "countdown": max(0, int((christmas - now).total_seconds())),
+            "countdown_ms": max(0, int((christmas - now).total_seconds() * 1000)),
             "total": GIFT_COUNT,
             "cookie_source": self._config["cookie_source"],
         }
@@ -402,7 +417,7 @@ class KeepFrdsChristmas(_PluginBase):
         snapshot.update(checked_at=_clock(now), error=error, notice=notice)
         data.update(active_uid=uid, snapshot_date=today, snapshot=snapshot)
 
-    def _operate(self, claim, generation=None, once=False, note_day=None) -> Response[None] | Response[GiftDetails]:
+    def _operate(self, claim, generation=None, once=False, note_day=None, liked=None) -> Response[None] | Response[GiftDetails]:
         """串行处理手动刷新、手动领取及定时任务。"""
         if not self._operation.acquire(blocking=once):
             return Response(success=False, message="已有礼盒任务正在运行。")
@@ -417,12 +432,14 @@ class KeepFrdsChristmas(_PluginBase):
             action = "刷新礼盒状态"
             if claim:
                 action = "保存后运行一次" if once else "核验并领取今日礼盒"
+            elif liked is not None:
+                action = f"{'点赞' if liked else '取消点赞'} 12 月 {note_day} 日礼盒"
             elif note_day is not None:
                 action = f"查看 12 月 {note_day} 日礼盒"
             if not _in_season(now) and (claim or now.month != 12):
                 return Response(success=note_day is None, message="活动领取期为北京时间 12 月 1–24 日。")
             cookie, user_agent = self._credential()
-            result = self._run_site(claim, now, cookie, user_agent, note_day)
+            result = self._run_site(claim, now, cookie, user_agent, note_day, liked)
             log_result = logger.info if result.success else logger.warning
             log_result("%s %s：%s", now.date(), action, result.message)
             return result
@@ -435,7 +452,7 @@ class KeepFrdsChristmas(_PluginBase):
         finally:
             self._operation.release()
 
-    def _run_site(self, claim, now, cookie, user_agent, note_day=None) -> Response[None] | Response[GiftDetails]:
+    def _run_site(self, claim, now, cookie, user_agent, note_day=None, liked=None) -> Response[None] | Response[GiftDetails]:
         """先读取当天礼盒，按需提交一次并独立回读。"""
         path = self._state_path()
         data = _read_json(path)
@@ -452,13 +469,26 @@ class KeepFrdsChristmas(_PluginBase):
                 data["snapshot"]["checked_at"] = _clock(checked)
                 if note_day is not None:
                     try:
-                        note = GiftDetails.model_validate(client.read_note(result, note_day, checked))
+                        if liked is None:
+                            details = client.read_note(result, note_day, checked)
+                        else:
+                            details = client.set_like(result, note_day, checked, liked)
+                        note = GiftDetails.model_validate(details)
                     except SiteError as exc:
                         data["snapshot"]["error"] = str(exc)
                         _write_json(path, data)
                         return Response(success=False, message=str(exc))
+                    if note.likes is not None:
+                        snapshot = data["snapshot"]
+                        for entry in snapshot["calendar"]:
+                            if entry["day"] == note_day:
+                                entry["likes"] = note.likes
+                                break
+                        if result["day"] == note_day:
+                            snapshot["likes"] = note.likes
                     _write_json(path, data)
-                    return Response[GiftDetails](success=True, message="礼盒详情已读取。", data=note)
+                    message = "礼盒详情已读取。" if liked is None else "礼盒点赞状态已核验。"
+                    return Response[GiftDetails](success=True, message=message, data=note)
                 account = data["accounts"][result["uid"]]
                 if (not claim or self._stopped or result["status"] != "available"
                         or not result.get("can_claim") or account.get("pending") == today

@@ -113,11 +113,10 @@ def _action(text, icon, path, *, primary=False, disabled=False):
 def _hero(state, status, plugin_id):
     """把活动倒数与当天操作放在日历上方。"""
     countdown = []
-    if state.get("countdown"):
-        days, hours = divmod(state["countdown"] // 3600, 24)
+    if state.get("countdown_ms"):
         countdown = [_node("div", props={"class": "frds-countdown"}, content=[
-            _node("span", "距离圣诞节"),
-            _node("strong", f"{days} 天 {hours} 小时"),
+            _node("span", "距离圣诞节还有"),
+            _node("FrdsCountdown", props={"remainingMs": state["countdown_ms"]}),
         ])]
 
     action_path = f"plugin/{plugin_id}"
@@ -297,63 +296,50 @@ def _field(component, model, label, **props):
     return _node(component, props={"model": model, "label": label, "density": "compact", **props})
 
 
-def _option(cols, *fields):
-    return _node("VCol", props=cols, content=list(fields))
+def _settings_group(title, icon, *fields):
+    return _node("section", props={"class": "frds-settings-group", "aria-label": title}, content=[
+        _node("h3", props={"class": "frds-settings-group-title"}, content=[_icon(icon), _node("span", title)]),
+        *fields,
+    ])
 
 
 def make_form():
     """渲染定时任务和 Cookie 来源的设置项。"""
-    grid = {"cols": 12, "md": 6}
     show_custom = "cookie_source === 'custom'"
     return [
-        _node(
-            "VRow",
-            props={"dense": True},
-            content=[
-                _option(
-                    {"cols": 12},
-                    _field(
-                        "VSelect",
-                        "cookie_source",
-                        "Cookie 来源",
-                        items=[
-                            {"title": "使用 MoviePilot 站点 Cookie", "value": "site"},
-                            {"title": "使用自定义 Cookie", "value": "custom"},
-                        ],
-                        hideDetails=True,
-                    ),
+        _settings_group(
+            "站点连接", "mdi-link-variant",
+            _field(
+                "VSelect", "cookie_source", "Cookie 来源", variant="outlined", hideDetails=True,
+                items=[
+                    {"title": "使用 MoviePilot 站点 Cookie", "value": "site"},
+                    {"title": "使用自定义 Cookie", "value": "custom"},
+                ],
+            ),
+            _node("div", props={"show": show_custom, "class": "frds-custom-cookie"}, content=[
+                _field(
+                    "VTextField", "custom_cookie", "自定义 Cookie", variant="outlined",
+                    type="password", autocomplete="new-password",
+                    hint="留空保留已保存的 Cookie", persistentHint=True,
                 ),
-                _option(
-                    {"cols": 12, "show": show_custom},
-                    _field(
-                        "VTextField",
-                        "custom_cookie",
-                        "自定义 Cookie",
-                        type="password",
-                        autocomplete="new-password",
-                        hint="留空保留已保存的 Cookie",
-                        persistentHint=True,
-                    ),
-                    _field("VSwitch", "clear_cookie", "清除已保存的 Cookie", hideDetails=True, color="warning"),
-                ),
-                _option(
-                    grid,
-                    _field(
-                        "VTextField",
-                        "cron",
-                        "自动领取时间",
-                        hint="北京时间，Cron 格式",
-                        persistentHint=True,
-                        placeholder="12 8 * * *",
-                    ),
-                ),
-                _option(grid, _field("VSwitch", "enabled", "自动领取", hideDetails=True, color="primary")),
-                _option(grid, _field(
-                    "VSwitch", "run_once", "保存后运行一次", color="primary",
-                    hint="保存后核验并领取当天礼盒，开关自动复位。", persistentHint=True,
-                )),
-                _option(grid, _field("VSwitch", "use_proxy", "使用 MoviePilot 代理", hideDetails=True, color="primary")),
-                _option(grid, _field("VSwitch", "notify", "领取成功后通知", hideDetails=True, color="primary")),
-            ],
+                _field("VSwitch", "clear_cookie", "清除已保存的 Cookie", hideDetails=True, color="warning"),
+            ]),
+            _field("VSwitch", "use_proxy", "使用 MoviePilot 代理", hideDetails=True, color="primary"),
+        ),
+        _settings_group(
+            "签到计划", "mdi-calendar-clock",
+            _field("VSwitch", "enabled", "自动领取", hideDetails=True, color="primary"),
+            _field(
+                "VTextField", "cron", "自动领取时间", variant="outlined", placeholder="12 8 * * *",
+                hint="北京时间，Cron 格式", persistentHint=True,
+            ),
+            _field(
+                "VSwitch", "run_once", "保存后运行一次", color="primary",
+                hint="保存后核验并领取当天礼盒，开关自动复位。", persistentHint=True,
+            ),
+        ),
+        _settings_group(
+            "通知", "mdi-bell-outline",
+            _field("VSwitch", "notify", "领取成功后通知", hideDetails=True, color="primary"),
         )
     ]

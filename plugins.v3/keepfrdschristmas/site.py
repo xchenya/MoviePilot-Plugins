@@ -43,7 +43,7 @@ class ClaimUnverified(SiteError):
 
 
 @dataclass(frozen=True)
-class _ClaimForm:
+class _SiteForm:
     method: str
     url: str
     fields: tuple[tuple[str, str], ...]
@@ -156,10 +156,16 @@ def _claim_form(door, face, today):
     submit = options[0]
     if face is not submit and face not in submit.iterancestors() and submit not in face.iterancestors():
         return None
+    submission = _form_submission(form, submit, today.day)
+    if submission and (not date_button or submission.method == "POST"):
+        return submission
+    return None
 
+
+def _form_submission(form, submit, day):
     method = (submit.get("formmethod") or form.get("method", "get")).strip().upper()
     encoding = submit.get("formenctype") or form.get("enctype", "application/x-www-form-urlencoded")
-    if method not in {"GET", "POST"} or (date_button and method != "POST"):
+    if method not in {"GET", "POST"}:
         return None
     if encoding.lower() != "application/x-www-form-urlencoded":
         return None
@@ -171,7 +177,7 @@ def _claim_form(door, face, today):
         return None
 
     fields = []
-    for control in controls:
+    for control in form.xpath(".//input | .//button | .//select | .//textarea"):
         name = control.get("name")
         if control.get("disabled") is not None or not name:
             continue
@@ -188,7 +194,7 @@ def _claim_form(door, face, today):
     if method == "POST":
         day_values.extend(parse_qs(action.query).get("day", []))
     if len(day_values) > 1 or any(
-        value.isascii() and value.isdigit() and value.lstrip("0") != str(today.day)
+        value.isascii() and value.isdigit() and value.lstrip("0") != str(day)
         for value in day_values
     ):
         return None
@@ -197,7 +203,7 @@ def _claim_form(door, face, today):
         return None
     query = action.query if method == "POST" else ""
     target = urlunsplit((action.scheme, action.netloc, action.path, query, ""))
-    return _ClaimForm(method=method, url=target, fields=tuple(fields))
+    return _SiteForm(method=method, url=target, fields=tuple(fields))
 
 
 def _note_link(door, day):
@@ -298,8 +304,24 @@ def _parse_page(markup, now):
     return snapshot, candidate
 
 
-def _parse_note(markup, uid, day):
-    """从已领取礼盒提取显示数据，不读取表单字段。"""
+def _like_submission(button, day, year):
+    forms = button.xpath("ancestor::form[1]")
+    if not forms or button.get("type", "submit").lower() != "submit" or "disabled" in button.attrib:
+        return None
+    submission = _form_submission(forms[0], button, day)
+    if not submission or (submission.method, submission.url) != ("POST", PAGE_URL):
+        return None
+    fields = dict(submission.fields)
+    if len(submission.fields) != 4 or set(fields) != {"action", "day", "season_year", "csrf_token"}:
+        return None
+    if (fields["day"] not in (str(day), f"{day:02d}") or fields["season_year"] != str(year)
+            or not fields["csrf_token"].strip()):
+        return None
+    return submission
+
+
+def _parse_note(markup, uid, day, year):
+    """分开返回可展示的礼盒数据和仅供当前会话使用的点赞表单。"""
     root = _document(markup)
     notes = root.xpath('//*[@id="christmas-note"]')
     if _page_account(root) != uid or len(notes) != 1:
@@ -311,14 +333,25 @@ def _parse_note(markup, uid, day):
     formulas = _with_class(note, "christmas-reward-formula")
     prompts = _with_class(note, "christmas-prompt")
     rewards = _with_class(note, "christmas-reward")
-    like_buttons = note.xpath('.//button[@name="action"]')
-    return {
+    like_buttons = note.xpath('.//button[@name="action" and (@value="like" or @value="unlike")]')
+    liked = None
+    form = None
+    if len(like_buttons) == 1:
+        button = like_buttons[0]
+        pressed = button.get("aria-pressed")
+        if (pressed, button.get("value")) in {("false", "like"), ("true", "unlike")}:
+            liked = pressed == "true"
+            form = _like_submission(button, day, year)
+    details = {
         "day": day,
         "formula": _plain(formulas[0])[:512] if formulas else "",
         "prompt": "".join(prompts[0].itertext()).strip()[:4000] if prompts else "",
         "reward": _number(_plain(rewards[0]), r"已领取\s*([\d,]+)\s*魔力") if rewards else None,
         "likes": _number(" ".join(_plain(button) for button in like_buttons), r"点赞\s*[·・]\s*([\d,]+)\s*人"),
+        "liked": liked,
+        "can_like": form is not None,
     }
+    return details, form
 
 
 def _https_proxy(proxies):
@@ -408,15 +441,48 @@ class SiteClient:
 
     def read_note(self, precheck: dict, day: int, now: datetime) -> dict:
         """只打开本次日历中已领取的详情入口。"""
+        return self._read_gift(precheck, day, now)[0]
+
+    def _read_gift(self, precheck, day, now):
         entry = next((item for item in precheck["calendar"] if item["day"] == day), None)
         local = _site_time(now)
         if local.month != 12 or local.year != precheck["year"] or not entry or not entry["viewable"]:
             raise SiteError("此日期尚无可回看的礼盒。")
-        note = _parse_note(self._get_page({"day": day}), precheck["uid"], day)
+        note, form = _parse_note(self._get_page({"day": day}), precheck["uid"], day, precheck["year"])
         for field in ("reward", "likes"):
             if note[field] is None:
                 note[field] = entry[field]
-        return note
+        return note, form
+
+    def set_like(self, precheck: dict, day: int, now: datetime, liked: bool) -> dict:
+        """读取站点当前状态，按目标点赞状态提交一次，随后重新核验。"""
+        note, form = self._read_gift(precheck, day, now)
+        if note["liked"] is liked:
+            return note
+        if form is None:
+            raise SiteError("站点当前没有可用的点赞按钮。")
+        local = _site_time(self._clock())
+        if (local.year, local.month) != (precheck["year"], 12):
+            raise SiteError("活动日期已变化，请刷新礼盒。")
+        try:
+            self._post_form(form, referer=f"{PAGE_URL}?day={day}")
+        except (httpx.HTTPError, httpx.InvalidURL, UnicodeError):
+            # The server may have accepted the submission before the connection failed.
+            pass
+        try:
+            verified, _ = self._read_gift(precheck, day, self._clock())
+        except SiteError:
+            raise SiteError("暂时无法核验点赞状态，请刷新礼盒后确认。") from None
+        if verified["liked"] is not liked:
+            raise SiteError("站点尚未确认点赞状态，请刷新礼盒后确认。")
+        return verified
+
+    def _post_form(self, form, referer=PAGE_URL):
+        return self._client.post(
+            form.url,
+            content=urlencode(form.fields).encode("ascii"),
+            headers={"Content-Type": "application/x-www-form-urlencoded", "Origin": SITE_ORIGIN, "Referer": referer},
+        )
 
     def claim(self, precheck: dict, now: datetime) -> dict:
         identity = (precheck["uid"], precheck["year"], precheck["day"])
@@ -436,15 +502,7 @@ class SiteClient:
         self._attempts.add(identity)
         try:
             if form.method == "POST":
-                self._client.post(
-                    form.url,
-                    content=urlencode(form.fields).encode("ascii"),
-                    headers={
-                        "Content-Type": "application/x-www-form-urlencoded",
-                        "Origin": SITE_ORIGIN,
-                        "Referer": PAGE_URL,
-                    },
-                )
+                self._post_form(form)
             else:
                 self._client.get(form.url, params=form.fields, headers={"Referer": PAGE_URL})
         except (httpx.HTTPError, httpx.InvalidURL, UnicodeError):

@@ -5,7 +5,9 @@ import SchemaNode from './SchemaNode.vue'
 const props = defineProps({
   api: { type: Object, required: true },
   pluginId: { type: String, required: true },
+  show_switch: { type: Boolean, default: true },
 })
+const emit = defineEmits(['switch'])
 const page = ref([])
 const running = ref(false)
 const pageError = ref('')
@@ -14,6 +16,8 @@ const day = ref(null)
 const gift = ref(null)
 const giftError = ref('')
 const giftLoading = ref(false)
+const likeBusy = ref(false)
+const likeError = ref('')
 const copyFeedback = ref('')
 const promptText = ref(null)
 const numberFormat = new Intl.NumberFormat('zh-CN')
@@ -38,6 +42,7 @@ async function openGift(selectedDay) {
   day.value = selectedDay
   gift.value = null
   giftError.value = ''
+  likeError.value = ''
   copyFeedback.value = ''
   giftLoading.value = true
   opened.value = true
@@ -53,6 +58,26 @@ async function openGift(selectedDay) {
     giftError.value = error?.message || '礼盒详情读取失败。'
   } finally {
     if (request === giftRequest) giftLoading.value = false
+  }
+}
+
+async function toggleGiftLike() {
+  if (likeBusy.value || likeError.value || !gift.value?.can_like || typeof gift.value.liked !== 'boolean') return
+  const selectedDay = day.value
+  const liked = !gift.value.liked
+  const request = giftRequest
+  likeBusy.value = true
+  try {
+    const response = await props.api.post(`plugin/${props.pluginId}/gift/${selectedDay}/like`, { liked }, { feedback: 'silent' })
+    if (!response.success || response.data?.day !== selectedDay || response.data?.liked !== liked) {
+      throw new Error(response.message || '暂时无法核验点赞状态。')
+    }
+    if (request === giftRequest) gift.value = response.data
+    await loadPage()
+  } catch (error) {
+    if (request === giftRequest) likeError.value = error?.message || '暂时无法核验点赞状态。'
+  } finally {
+    likeBusy.value = false
   }
 }
 
@@ -103,7 +128,12 @@ onMounted(loadPage)
       {{ pageError }}
       <VBtn variant="text" @click="loadPage">重试</VBtn>
     </VAlert>
-    <SchemaNode v-for="(node, index) in page" :key="index" :node="node" :busy="running" @action="handleAction" />
+    <SchemaNode v-for="(node, index) in page" :key="index" :node="node" :busy="running || likeBusy" @action="handleAction" />
+    <div v-if="show_switch" class="frds-settings-entry">
+      <VBtn color="primary" prepend-icon="mdi-cog-outline" rounded="pill" aria-label="打开插件设置" @click="emit('switch', 'config')">
+        设置
+      </VBtn>
+    </div>
   </div>
 
   <VDialog v-model="opened" max-width="560" scrollable :aria-label="`12 月 ${day} 日礼盒`">
@@ -127,11 +157,27 @@ onMounted(loadPage)
             <h3 class="text-subtitle-2 font-weight-bold mt-4 mb-2">提示词</h3>
             <div ref="promptText" class="frds-gift-prompt text-body-2 rounded-lg pa-3">{{ gift.prompt }}</div>
           </template>
+          <VAlert v-if="likeError" type="warning" variant="tonal" class="mt-3">
+            {{ likeError }}
+            <VBtn variant="text" @click="openGift(day)">刷新礼盒</VBtn>
+          </VAlert>
         </template>
       </VCardText>
       <VDivider />
       <VCardActions class="px-4 py-3 d-flex flex-wrap ga-2">
-        <VChip v-if="gift?.likes != null" size="small" variant="tonal" prepend-icon="mdi-thumb-up-outline">
+        <VBtn
+          v-if="gift?.can_like"
+          :aria-pressed="gift.liked"
+          :prepend-icon="gift.liked ? 'mdi-thumb-up' : 'mdi-thumb-up-outline'"
+          :variant="gift.liked ? 'tonal' : 'outlined'"
+          :loading="likeBusy"
+          :disabled="likeBusy || Boolean(likeError)"
+          color="primary"
+          @click="toggleGiftLike"
+        >
+          点赞{{ gift.likes == null ? '' : ` · ${numberFormat.format(gift.likes)} 人` }}
+        </VBtn>
+        <VChip v-else-if="gift?.likes != null" size="small" variant="tonal" prepend-icon="mdi-thumb-up-outline">
           点赞 · {{ numberFormat.format(gift.likes) }} 人
         </VChip>
         <VSpacer />

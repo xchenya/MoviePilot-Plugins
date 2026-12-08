@@ -4,6 +4,15 @@
   --frds-overview-top-radius: 0px;
 }
 
+/* Vuetify owns the scroll container around the plugin page. */
+:global(.v-dialog--scrollable > .v-overlay__content > .v-card > .v-card-text:has(> .frds-view)) {
+  scrollbar-width: none;
+}
+
+:global(.v-dialog--scrollable > .v-overlay__content > .v-card > .v-card-text:has(> .frds-view)::-webkit-scrollbar) {
+  display: none;
+}
+
 .frds-view {
   container: frds / inline-size;
   --frds-surface: rgb(var(--v-theme-surface));
@@ -154,9 +163,21 @@
 
 .frds-view :deep(.frds-countdown strong) {
   color: var(--frds-hero-ink);
-  font-size: clamp(1.13rem, 2.6cqi, 1.55rem);
+  font-size: clamp(1.05rem, 2.3cqi, 1.4rem);
   font-variant-numeric: tabular-nums;
 }
+
+.frds-settings-entry {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 14px 14px;
+  pointer-events: none;
+}
+
+.frds-settings-entry :deep(.v-btn) { pointer-events: auto; }
 
 .frds-view :deep(.frds-metrics) {
   display: grid;

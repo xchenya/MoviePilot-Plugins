@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import FrdsCountdown from './Countdown.vue'
 
 const props = defineProps({
   node: { type: Object, required: true },
@@ -7,6 +8,7 @@ const props = defineProps({
   busy: Boolean,
 })
 const emit = defineEmits(['action'])
+const component = computed(() => props.node.component === 'FrdsCountdown' ? FrdsCountdown : props.node.component)
 const visible = computed(() => !props.node.props?.show || props.values?.cookie_source === 'custom')
 const componentProps = computed(() => {
   const { model, show, ...attrs } = props.node.props ?? {}
@@ -24,7 +26,7 @@ const handlers = computed(() => {
 </script>
 
 <template>
-  <component :is="node.component" v-if="visible" v-bind="componentProps" v-on="handlers">
+  <component :is="component" v-if="visible" v-bind="componentProps" v-on="handlers">
     {{ node.text }}
     <SchemaNode
       v-for="(child, index) in node.content || []"
