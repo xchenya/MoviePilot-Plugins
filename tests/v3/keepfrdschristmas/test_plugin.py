@@ -71,6 +71,15 @@ def view_nodes(tree):
         yield from view_nodes(node.get("content", []))
 
 
+def total_reward_text(page):
+    tile = next(node for node in view_nodes(page)
+                if "frds-metric--total" in node.get("props", {}).get("class", "").split())
+    return [
+        node["text"] for node in view_nodes([tile])
+        if "text" in node and node.get("props", {}).get("aria-hidden") != "true"
+    ]
+
+
 class ChristmasPluginTests(unittest.TestCase):
     """在 MoviePilot 命名空间加载插件并隔离宿主和站点 I/O。"""
 
@@ -158,8 +167,10 @@ class ChristmasPluginTests(unittest.TestCase):
 
     def test_read_and_claim_preserve_receipt_time(self):
         """刷新只读，并保留第一次成功领取的时间。"""
+        self.assertEqual(total_reward_text(self.plugin.get_page()), ["累计获得魔力", "—", "刷新后统计"])
         self.assertTrue(self.plugin.refresh().success)
         self.assertEqual(self.methods, ["GET"])
+        self.assertEqual(total_reward_text(self.plugin.get_page()), ["累计获得魔力", "0", "魔力", "本期已统计 0 天"])
         tiles = {
             node["props"]["data-gift-day"]: node
             for node in view_nodes(self.plugin.get_page())
@@ -173,9 +184,34 @@ class ChristmasPluginTests(unittest.TestCase):
         self.assertTrue(self.plugin.refresh().success)
         self.assertTrue(self.plugin.claim().success)
         self.assertEqual(self.methods.count("POST"), 1)
+        self.assertEqual(total_reward_text(self.plugin.get_page()), ["累计获得魔力", "2,511", "魔力", "本期已统计 1 天"])
         view = str(self.plugin.get_page())
         for text in ("今日礼盒已打开", "1 / 24", "+2,511 魔力", "138 人点赞", "10:55:46", "11:05:46"):
             self.assertIn(text, view)
+
+    def test_total_reward_sums_saved_gifts_by_date_for_the_current_season(self):
+        """站点同步的历史奖励直接计入，同额的不同日期分别计入。"""
+        self.now = datetime(2026, 12, 8, 12, 0, tzinfo=self.module.BEIJING)
+        history = {
+            f"2026-12-{day:02d}": {"source": "site", "reward": reward}
+            for day, reward in enumerate((None, 13866, 13866, 9268, 11564, 2360, 13864, 16155), start=1)
+        }
+        history["2025-12-24"] = {"reward": 99999}
+        history["2026-12-08"]["source"] = "plugin"
+        self.module._write_json(self.plugin._state_path(), {
+            "active_uid": "123",
+            "credential": self.plugin._credential_id("session=fixture-cookie"),
+            "snapshot_date": "2026-12-08",
+            "snapshot": {"calendar_year": 2026, "opened": 8, "status": "claimed", "reward": 16155},
+            "accounts": {
+                "123": {"history": history},
+                "456": {"history": {"2026-12-08": {"reward": 99999}}},
+            },
+        })
+        self.assertEqual(total_reward_text(self.plugin.get_page()), [
+            "累计获得魔力", "80,943", "魔力", "本期已统计 7 天 · 1 天奖励待核验",
+        ])
+        self.assertEqual(self.methods, [])
 
     def test_pending_claim_survives_reload(self):
         """结果未知时，插件重新加载后仍只核验状态。"""

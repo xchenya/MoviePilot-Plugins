@@ -97,12 +97,14 @@ onMounted(loadPage)
 </script>
 
 <template>
-  <VProgressLinear v-if="running || (!page.length && !pageError)" indeterminate class="mb-2" />
-  <VAlert v-if="pageError" variant="tonal" type="warning" class="mb-3">
-    {{ pageError }}
-    <VBtn variant="text" @click="loadPage">重试</VBtn>
-  </VAlert>
-  <SchemaNode v-for="(node, index) in page" :key="index" :node="node" :busy="running" @action="handleAction" />
+  <div class="frds-view">
+    <VProgressLinear v-if="running || (!page.length && !pageError)" indeterminate class="mb-2" />
+    <VAlert v-if="pageError" variant="tonal" type="warning" class="mb-3">
+      {{ pageError }}
+      <VBtn variant="text" @click="loadPage">重试</VBtn>
+    </VAlert>
+    <SchemaNode v-for="(node, index) in page" :key="index" :node="node" :busy="running" @action="handleAction" />
+  </div>
 
   <VDialog v-model="opened" max-width="560" scrollable :aria-label="`12 月 ${day} 日礼盒`">
     <VCard rounded="xl">
@@ -145,12 +147,4 @@ onMounted(loadPage)
   </VDialog>
 </template>
 
-<style scoped>
-.frds-gift-reward { background: rgba(var(--v-theme-success), .09); }
-.frds-gift-prompt {
-  background: rgba(var(--v-theme-on-surface), .06);
-  line-height: 1.65;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-</style>
+<style scoped src="./page.css"></style>

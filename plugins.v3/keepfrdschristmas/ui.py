@@ -2,10 +2,6 @@
 
 from .site import GIFT_COUNT, PAGE_URL
 
-_PINE = "#32795f"
-_CRANBERRY = "#a43f54"
-_LINE = "rgba(var(--v-theme-on-surface), 0.12)"
-
 _STATUS_TEXT = {
     "unknown": "等待核验今日礼盒",
     "claimed": "今日礼盒已打开",
@@ -22,6 +18,7 @@ _DOOR_TEXT = {
     "locked": "待解锁",
     "unknown": "待核验",
 }
+_DOOR_ICONS = {"claimed": "mdi-check-circle-outline", "available": "mdi-gift-outline"}
 
 
 def _node(component, text=None, *, props=None, content=None):
@@ -38,167 +35,127 @@ def _node(component, text=None, *, props=None, content=None):
 def _panel(*content):
     return _node(
         "VCard",
-        props={"rounded": "xl", "variant": "outlined", "style": {"borderColor": _LINE}},
+        props={"class": "frds-card", "variant": "flat"},
         content=list(content),
     )
 
 
-def _metric(label, value, detail=None):
-    content = [
-        _node("div", label, props={"class": "text-caption text-medium-emphasis"}),
-        _node(
-            "div",
-            value,
-            props={
-                "class": "text-body-1 font-weight-medium mt-1",
-                "style": {"fontVariantNumeric": "tabular-nums", "overflowWrap": "anywhere"},
-            },
-        ),
-    ]
+def _icon(name, size=18):
+    return _node("VIcon", name, props={"size": size, "aria-hidden": "true"})
+
+
+def _metric(label, value, *, icon, tone="time", unit=None, detail=None):
+    reading = [_node("span", value)]
+    if unit:
+        reading.append(_node("span", unit, props={"class": "frds-metric-unit"}))
+    definition = [_node("span", props={"class": "frds-metric-reading"}, content=reading)]
     if detail:
-        content.append(_node("div", detail, props={"class": "text-caption text-medium-emphasis mt-1"}))
-    return _node(
-        "VCol",
-        props={"cols": 12, "md": 4},
-        content=[
-            _node(
-                "div",
-                props={
-                    "class": "py-3 px-4 rounded-lg h-100",
-                    "style": {"background": "rgba(var(--v-theme-on-surface), 0.035)"},
-                },
-                content=content,
-            )
-        ],
-    )
+        definition.append(_node("span", detail, props={"class": "frds-metric-detail"}))
+    return _node("div", props={"class": f"frds-metric frds-metric--{tone}"}, content=[
+        _node("dt", props={"class": "frds-metric-label"}, content=[
+            _node("span", label),
+            _node("span", props={"class": "frds-metric-icon"}, content=[_icon(icon)]),
+        ]),
+        _node("dd", props={"class": "frds-metric-definition"}, content=definition),
+    ])
+
+
+def _metrics(state):
+    today_reward = state.get("reward")
+    has_today_reward = isinstance(today_reward, int)
+    likes = state.get("likes")
+    total_reward = state.get("total_reward")
+    missing = state.get("unverified_reward_days", 0)
+    total_detail = []
+    if total_reward is not None:
+        total_detail.append(f"本期已统计 {state['reward_days']} 天")
+    if missing:
+        total_detail.append(f"{missing} 天奖励待核验")
+
+    return _node("dl", props={"class": "frds-metrics", "aria-label": "礼盒统计"}, content=[
+        _metric(
+            "今日奖励", f"+{today_reward:,}" if has_today_reward else "—",
+            icon="mdi-gift-open-outline", tone="reward", unit="魔力" if has_today_reward else None,
+            detail=f"{likes:,} 人点赞" if isinstance(likes, int) else None,
+        ),
+        _metric(
+            "累计获得魔力", f"{total_reward:,}" if total_reward is not None else "—",
+            icon="mdi-chart-line", tone="total", unit="魔力" if total_reward is not None else None,
+            detail=" · ".join(total_detail) or "刷新后统计",
+        ),
+        _metric("上次成功领取", state.get("last_success_at") or "—", icon="mdi-clock-check-outline"),
+        _metric("最新核验时间", state.get("checked_at") or "—", icon="mdi-sync"),
+    ])
 
 
 def _reward(value):
     return f"+{value:,} 魔力" if isinstance(value, int) else "—"
 
 
-def _action(text, icon, path=None, *, color=None, variant="tonal", disabled=False):
+def _action(text, icon, path, *, primary=False, disabled=False):
     node = _node(
         "VBtn",
         text,
         props={
             "prependIcon": icon,
-            "color": color,
-            "variant": variant,
+            "class": "frds-action frds-action--primary" if primary else "frds-action",
+            "variant": "flat" if primary else "outlined",
             "disabled": disabled,
             "rounded": "lg",
         },
     )
-    if path and not disabled:
+    if not disabled:
         node["events"] = {"click": {"api": path, "method": "POST", "params": {}}}
     return node
 
 
 def _hero(state, status, plugin_id):
     """把活动倒数与当天操作放在日历上方。"""
-    claimed = status == "claimed"
-    available = status == "available"
-    accent = _PINE if claimed else _CRANBERRY
-    heading = [
-        _node(
-            "h2",
-            "圣诞倒数日历",
-            props={
-                "class": "font-weight-bold",
-                "style": {"fontSize": "clamp(1.35rem, 4vw, 1.8rem)", "lineHeight": 1.2},
-            },
-        ),
-        _node("div", _STATUS_TEXT[status], props={"class": "text-body-2 font-weight-medium mt-2"}),
-        _node("div", f"{state['today']} · 北京时间", props={"class": "text-caption text-medium-emphasis mt-1"}),
-    ]
-    hours = (state.get("countdown") or 0) // 3600
-    days, hours = divmod(hours, 24)
     countdown = []
     if state.get("countdown"):
-        countdown = [_node("div", props={"class": "ml-sm-auto"}, content=[
-            _node("div", "距离圣诞节", props={"class": "text-caption text-medium-emphasis"}),
-            _node("div", f"{days} 天 {hours} 小时", props={
-                "class": "font-weight-bold text-h6",
-                "style": {"fontVariantNumeric": "tabular-nums"},
-            }),
+        days, hours = divmod(state["countdown"] // 3600, 24)
+        countdown = [_node("div", props={"class": "frds-countdown"}, content=[
+            _node("span", "距离圣诞节"),
+            _node("strong", f"{days} 天 {hours} 小时"),
         ])]
 
     action_path = f"plugin/{plugin_id}"
-    actions = [_action("刷新状态", "mdi-refresh", f"{action_path}/refresh", variant="outlined")]
-    if claimed:
-        actions.append(_action("今日礼盒已领取", "mdi-check", disabled=True))
-    elif available:
+    actions = []
+    if status == "available":
         blocked = state.get("can_claim") is False
-        actions.append(
-            _action(
-                "领取今日礼盒",
-                "mdi-gift-outline",
-                f"{action_path}/claim",
-                color=_CRANBERRY,
-                variant="flat",
-                disabled=blocked,
-            )
-        )
+        actions.append(_action(
+            "领取今日礼盒", "mdi-gift-outline", f"{action_path}/claim", primary=True, disabled=blocked,
+        ))
         if blocked:
             actions.append(_node("VBtn", "打开活动页", props={
+                "class": "frds-action",
                 "href": f"{PAGE_URL}#christmas-calendar",
                 "target": "_blank",
                 "rel": "noopener noreferrer",
                 "appendIcon": "mdi-open-in-new",
-                "variant": "text",
+                "variant": "outlined",
             }))
-
+    actions.append(_action("刷新状态", "mdi-refresh", f"{action_path}/refresh"))
     return _panel(
-        _node(
-            "div",
-            props={
-                "class": "pa-4 pa-sm-5",
-                "style": {
-                    "background": "linear-gradient(116deg, #32795f29, #a43f540d 72%, transparent)",
-                    "borderBottom": f"1px solid {_LINE}",
-                },
-            },
-            content=[
-                _node(
-                    "div",
-                    props={"class": "d-flex align-center flex-wrap ga-3"},
-                    content=[
-                        _node(
-                            "VAvatar",
-                            props={"size": 46, "color": accent, "variant": "tonal", "rounded": "lg"},
-                            content=[
-                                _node(
-                                    "VIcon",
-                                    props={"icon": "mdi-gift-open-outline" if claimed else "mdi-gift-outline"},
-                                )
-                            ],
-                        ),
-                        _node("div", content=heading),
-                        *countdown,
-                    ],
-                ),
-            ],
-        ),
-        _node(
-            "div",
-            props={"class": "pa-4 pa-sm-5"},
-            content=[
-                _node(
-                    "VRow",
-                    props={"dense": True},
-                    content=[
-                        _metric(
-                            "今日奖励/依据",
-                            _reward(state.get("reward")),
-                            f"{state['likes']:,} 人点赞" if isinstance(state.get("likes"), int) else None,
-                        ),
-                        _metric("上次成功领取", state.get("last_success_at") or "—"),
-                        _metric("最新核验时间", state.get("checked_at") or "—"),
-                    ],
-                ),
-                _node("div", props={"class": "d-flex flex-wrap ga-2 mt-4"}, content=actions),
-            ],
-        ),
+        _node("section", props={"class": "frds-hero", "aria-label": "圣诞活动概览"}, content=[
+            _node("div", props={"class": "frds-hero-main"}, content=[
+                _node("div", props={"class": "frds-heading"}, content=[
+                    _node("span", props={"class": "frds-heading-icon"}, content=[_icon("mdi-gift-outline", 25)]),
+                    _node("div", content=[
+                        _node("h2", "圣诞倒数日历"),
+                        _node("p", f"{state['today']} · 北京时间"),
+                    ]),
+                ]),
+                _node("div", props={"class": "frds-hero-actions"}, content=[
+                    _node("span", _STATUS_TEXT[status], props={
+                        "class": f"frds-overview-status frds-overview-status--{status}",
+                    }),
+                    _node("div", props={"class": "frds-hero-buttons"}, content=actions),
+                ]),
+            ]),
+            *countdown,
+        ]),
+        _metrics(state),
     )
 
 
@@ -212,26 +169,29 @@ def _gift_tile(day, gift, state, plugin_id):
     claimable = today and status == "available" and state.get("can_claim")
     path = f"plugin/{plugin_id}/gift/{day}" if viewable else f"plugin/{plugin_id}/claim"
     clickable = viewable or claimable
-    accent = _PINE if status == "claimed" else _CRANBERRY
-    highlighted = today or status == "claimed"
+    icon = _DOOR_ICONS.get(status)
+    details = []
+    if status == "claimed":
+        reward = gift.get("reward")
+        if isinstance(reward, int):
+            details.append(_node("span", props={"class": "frds-door-reward"}, content=[
+                _node("span", f"+{reward:,}"), _node("span", "魔力"),
+            ]))
+        if isinstance(gift.get("likes"), int):
+            details.append(_node("span", f"{gift['likes']:,} 人点赞", props={"class": "frds-door-likes"}))
     tile = _node("VBtn" if clickable else "div", props={
         "data-gift-day": day,
         "aria-current": "date" if today else None,
         "aria-label": f"12 月 {day} 日，{_DOOR_TEXT[status]}",
-        "class": "rounded-lg px-1 py-2 d-flex align-center justify-center text-center",
-        "style": {
-            "width": "100%", "minWidth": 0, "height": "100%", "minHeight": "92px",
-            "border": f"1px solid {accent if today else _LINE}",
-            "background": f"{accent}18" if highlighted else "rgba(var(--v-theme-on-surface), .035)",
-        },
-        **({"variant": "flat", "ripple": True} if clickable else {}),
-    }, content=[_node("div", content=[
-        _node("div", f"{day:02d}", props={"class": "text-h6 font-weight-bold"}),
-        _node("div", _DOOR_TEXT[status], props={"class": "text-caption text-medium-emphasis"}),
-        *([_node("div", _reward(gift["reward"]), props={"class": "text-caption font-weight-medium"})]
-          if status == "claimed" and gift.get("reward") is not None else []),
-        *([_node("div", f"{gift['likes']:,} 人点赞", props={"class": "text-caption text-medium-emphasis"})]
-          if status == "claimed" and isinstance(gift.get("likes"), int) else []),
+        "class": f"frds-door frds-door--{status}",
+        **({"variant": "text"} if clickable else {}),
+    }, content=[_node("span", props={"class": "frds-door-body"}, content=[
+        _node("span", props={"class": "frds-door-date"}, content=[
+            _node("span", f"{day:02d}"),
+            *([_icon(icon, 15)] if icon else []),
+        ]),
+        _node("span", _DOOR_TEXT[status], props={"class": "frds-door-status"}),
+        *details,
     ])])
     if clickable:
         tile["events"] = {"click": {"api": path, "method": "POST", "params": {}}}
@@ -247,21 +207,21 @@ def _calendar(state, plugin_id):
     progress_bar = []
     if isinstance(opened, int):
         progress_bar = [_node("VProgressLinear", props={
-            "modelValue": opened, "max": total, "color": _PINE, "height": 4, "rounded": True,
-            "class": "mt-2 mb-4", "aria-label": "礼盒开启进度",
+            "modelValue": opened, "max": total, "height": 6, "rounded": True,
+            "class": "frds-calendar-progress", "aria-label": "礼盒开启进度",
         })]
-    return _panel(_node("section", props={"class": "pa-4 pa-sm-5", "aria-label": "十二月礼盒"}, content=[
-        _node("div", props={"class": "d-flex align-center justify-space-between flex-wrap ga-2 mb-2"}, content=[
-            _node("h3", "十二月礼盒", props={"class": "text-subtitle-1 font-weight-bold"}),
-            _node("div", props={"class": "d-flex align-center ga-1 text-caption text-medium-emphasis"}, content=[
-                _node("span", "已打开"), _node("span", progress),
+    return _panel(_node("section", props={"class": "frds-section", "aria-label": "十二月礼盒"}, content=[
+        _node("div", props={"class": "frds-section-header"}, content=[
+            _node("h3", "十二月礼盒"),
+            _node("div", props={"class": "frds-progress-label"}, content=[
+                _node("span", "已打开"), _node("strong", progress),
             ]),
         ]),
         *progress_bar,
-        _node("div", props={"style": {
-            "display": "grid", "gridTemplateColumns": "repeat(auto-fit, minmax(min(100%, 92px), 1fr))",
-            "gap": "8px",
-        }}, content=[_gift_tile(day, gifts.get(day, {}), state, plugin_id) for day in range(1, GIFT_COUNT + 1)]),
+        _node("ol", props={"class": "frds-days"}, content=[
+            _node("li", content=[_gift_tile(day, gifts.get(day, {}), state, plugin_id)])
+            for day in range(1, GIFT_COUNT + 1)
+        ]),
     ]))
 
 
@@ -276,10 +236,7 @@ def _history(records):
         rows.append(
             _node(
                 "div",
-                props={
-                    "class": "d-flex align-center justify-space-between ga-2 flex-wrap py-3",
-                    "style": {"borderTop": f"1px solid {_LINE}", "fontVariantNumeric": "tabular-nums"},
-                },
+                props={"class": "frds-history-row"},
                 content=[
                     _node(
                         "div",
@@ -291,17 +248,17 @@ def _history(records):
                     _node(
                         "VChip",
                         _reward(record.get("reward")),
-                        props={"size": "small", "color": _PINE if record.get("reward") is not None else None},
+                        props={"size": "small", "variant": "tonal", "class": "frds-reward-chip"},
                     ),
                 ],
             )
         )
     return _panel(
         _node(
-            "div",
-            props={"class": "px-4 px-sm-5"},
+            "section",
+            props={"class": "frds-section", "aria-label": "最近领取记录"},
             content=[
-                _node("h3", "最近领取记录", props={"class": "text-subtitle-1 font-weight-bold py-3"}),
+                _node("div", props={"class": "frds-section-header"}, content=[_node("h3", "最近领取记录")]),
                 *rows,
             ],
         )
@@ -331,7 +288,7 @@ def make_page(state, plugin_id="KeepFrdsChristmas"):
             )
         )
     content.extend([_hero(state, status, plugin_id), _calendar(state, plugin_id), _history(state.get("history") or [])])
-    return [_node("div", props={"class": "d-flex flex-column ga-4"}, content=content)]
+    return [_node("div", props={"class": "frds-dashboard"}, content=content)]
 
 
 def _field(component, model, label, **props):

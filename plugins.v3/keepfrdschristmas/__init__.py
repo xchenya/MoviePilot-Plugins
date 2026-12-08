@@ -124,7 +124,7 @@ class KeepFrdsChristmas(_PluginBase):
     plugin_name = "FRDS 圣诞礼盒签到"
     plugin_desc = "定时领取圣诞日历礼盒，查看今日奖励和最近领取记录。"
     plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
-    plugin_version = "1.2.0"
+    plugin_version = "1.3.0"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "keepfrdschristmas_"
@@ -346,6 +346,24 @@ class KeepFrdsChristmas(_PluginBase):
         if state.get("calendar_year") not in (None, now.year):
             for field in ("calendar", "calendar_year", "opened"):
                 state.pop(field, None)
+
+        first_gift = date(now.year, 12, 1).isoformat()
+        last_gift = date(now.year, 12, GIFT_COUNT).isoformat()
+        season_rewards = [
+            record.get("reward") for gift_date, record in records.items()
+            if first_gift <= gift_date <= last_gift
+        ]
+        confirmed_rewards = [reward for reward in season_rewards if type(reward) is int and reward >= 0]
+        opened = state.get("opened") if state.get("calendar_year") == now.year else None
+        if type(opened) is not int or not 0 <= opened <= GIFT_COUNT:
+            opened = None
+        claimed_days = max(len(season_rewards), opened or 0)
+        state["total_reward"] = (
+            sum(confirmed_rewards) if confirmed_rewards or (opened == 0 and claimed_days == 0) else None
+        )
+        state["reward_days"] = len(confirmed_rewards)
+        state["unverified_reward_days"] = claimed_days - len(confirmed_rewards)
+
         state["history"] = [dict(records[key], date=key) for key in dates[:24]]
         state["last_success_at"] = next(
             (records[key]["claimed_at"] for key in dates if records[key].get("claimed_at")), None
