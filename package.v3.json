@@ -102,6 +102,21 @@
       "v1.0.0": "原作者 bfjy：思齐沙滩自动收集垃圾，支持定时/立即执行。"
     }
   },
+  "SiQiMowanLife": {
+    "name": "思齐魔丸重启人生",
+    "description": "按阶段策略自动使用魔丸重启人生，支持内卷、躺平、随机、魔丸余量保护和结果统计。",
+    "labels": "站点,游戏,自动化,思齐",
+    "version": "1.0.0",
+    "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png",
+    "author": "xchenya",
+    "author_url": "https://github.com/xchenya",
+    "level": 2,
+    "system_version": ">=3.0.0",
+    "release": false,
+    "history": {
+      "v1.0.0": "新增魔丸重启人生自动运行：每个阶段可设置内卷、躺平或随机；支持持续运行到保留数量、收益统计、回执不确定停止和离线测试。已使用9颗魔丸完成规则探索，未经长期宿主联调。"
+    }
+  },
   "SiqiFram": {
     "name": "Vue-思齐农场",
     "description": "农场管理、种植、收获、偷菜、点赞。",

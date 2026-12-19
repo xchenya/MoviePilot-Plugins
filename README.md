@@ -17,6 +17,7 @@ xchenya 的 [MoviePilot](https://github.com/jxxghp/MoviePilot) 第三方插件�
 | [癫影自动签到](./plugins.v3/dian115sign/README.md) | `plugins.v3/dian115sign` | `2.0.6` | V3 测试版；普通签已实测 |
 | [憨憨保种区管家 V3](./plugins.v3/hhclubbutler/README.md) | `plugins.v3/hhclubbutler` | `3.0.14` | 自定义标签、上传/下载单任务限速及 MP 代理开关；待真实联调 |
 | [思齐自动收垃圾 V3](./plugins.v3/siqicleanbeach/README.md) | `plugins.v3/siqicleanbeach` | `2.6.1` | 每日50块搬砖异常后状态同步补做，支持分批或持续炼造魔丸及独立运行；未进行思齐站点联调 |
+| [思齐魔丸重启人生](./plugins.v3/siqimowanlife/README.md) | `plugins.v3/siqimowanlife` | `1.0.0` | 五阶段策略自动重启人生，支持内卷、躺平、随机、魔丸保留和收益记录；已完成9颗魔丸规则探索，待长期宿主联调 |
 | [思齐农场 V3](./plugins.v3/siqifram/README.md) | `plugins.v3/siqifram` | `2.2.5` | 独立偷菜巡检、配置保存不等待站点读取、可设每轮目标刷新次数；待宿主及站点联调 |
 
 癫影签到为独立重写测试版，要求 **MoviePilot V3**；插件版本 `2.0.6` 不代表支持 MoviePilot V2。已完成真实账号普通签到验证；首次安装仍建议先运行诊断。详见插件说明与[测试说明](./tests/v3/dian115sign/README.md)。
