@@ -9,10 +9,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const plugin = path.join(root, 'plugins.v3/siqicleanbeach')
 const require = createRequire(path.join(plugin, 'package.json'))
 const { parse, compileScript, compileTemplate } = require('@vue/compiler-sfc')
-const configKeys = ['enabled', 'notify', 'run_once', 'schedule_mode', 'cron', 'interval_minutes', 'auto_brick', 'brick_cron', 'brick_retry_limit', 'cookie']
+const configKeys = ['enabled', 'notify', 'run_once', 'schedule_mode', 'cron', 'interval_minutes', 'auto_brick', 'auto_craft', 'brick_cron', 'brick_retry_limit', 'cookie']
 
 function config(overrides = {}) {
-  return { enabled: true, notify: true, run_once: false, schedule_mode: 'auto', cron: '1 */2 * * *', interval_minutes: 121, auto_brick: true, brick_cron: '0 10,16 * * *', brick_retry_limit: 1, cookie: '', ...overrides }
+  return { enabled: true, notify: true, run_once: false, schedule_mode: 'auto', cron: '1 */2 * * *', interval_minutes: 121, auto_brick: true, auto_craft: false, brick_cron: '0 10,16 * * *', brick_retry_limit: 1, cookie: '', ...overrides }
 }
 
 function stats(running = false) {

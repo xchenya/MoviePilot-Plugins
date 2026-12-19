@@ -11,7 +11,7 @@
       </div>
       <section class="sq-card"><div class="sq-card-heading"><h3><v-icon icon="mdi-cookie-outline" size="18" color="#9b680a" />站点连接</h3></div><div class="sq-fields"><v-text-field v-model="config.cookie" :type="showCookie ? 'text' : 'password'" label="思齐 Cookie" autocomplete="off" density="compact" variant="outlined" :append-inner-icon="showCookie ? 'mdi-eye-off-outline' : 'mdi-eye-outline'" @click:append-inner="showCookie = !showCookie" hint="留空自动读取 MoviePilot 站点管理中的思齐 Cookie" persistent-hint /><p class="sq-hint">保存后立即运行仅执行一次，随后自动关闭。</p></div></section>
     </fieldset>
-    <footer class="sq-footer"><span>v2.5.1 · xchenya</span><v-btn variant="text" size="small" :disabled="!loaded || saving" :loading="saving" @click="saveConfig">保存配置</v-btn></footer>
+    <footer class="sq-footer"><span>v2.6.0 · xchenya</span><v-btn variant="text" size="small" :disabled="!loaded || saving" :loading="saving" @click="saveConfig">保存配置</v-btn></footer>
   </section>
 </template>
 
@@ -20,7 +20,7 @@ import { onMounted, reactive, ref } from 'vue'
 
 const props = defineProps({ api: Object, pluginId: { type: String, default: 'SiQiCleanBeach' }, initialConfig: { type: Object, default: () => ({}) } })
 const emit = defineEmits(['switch', 'close', 'config-updated'])
-const config = reactive({ enabled: false, notify: true, run_once: false, schedule_mode: 'auto', cron: '1 */2 * * *', interval_minutes: 121, auto_brick: false, brick_cron: '', brick_retry_limit: 1, cookie: '' })
+const config = reactive({ enabled: false, notify: true, run_once: false, schedule_mode: 'auto', cron: '1 */2 * * *', interval_minutes: 121, auto_brick: false, auto_craft: false, brick_cron: '', brick_retry_limit: 1, cookie: '' })
 const loading = ref(false)
 const loaded = ref(false)
 const saving = ref(false)
@@ -31,6 +31,7 @@ const modes = [{ title: '按站点冷却（推荐）', value: 'auto' }, { title:
 const switches = [
   { key: 'enabled', label: '启用插件', description: '开启后台定时任务', icon: 'mdi-power-plug-outline', accent: '39,134,93', color: '#27865d' },
   { key: 'notify', label: '运行通知', description: '通过 MP 发送任务结果', icon: 'mdi-bell-outline', accent: '65,115,193', color: '#4173c1' },
+  { key: 'auto_craft', label: '自动炼造魔丸', description: '手动运行时补齐材料并炼造，单次最多25颗', icon: 'mdi-flask-outline', accent: '142,68,173', color: '#8e44ad' },
   { key: 'run_once', label: '保存后运行一次', description: '运行后自动关闭此开关', icon: 'mdi-play-circle-outline', accent: '139,91,171', color: '#8b5bab' },
 ]
 const apiGet = (path) => props.api.get(`plugin/${props.pluginId}${path}`)

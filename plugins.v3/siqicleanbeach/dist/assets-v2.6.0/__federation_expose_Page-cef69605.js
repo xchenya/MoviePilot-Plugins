@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-054b33c3.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-c4c0bc37.js';
 
-const style_css_vue_type_style_index_0_src_46f42fbd_scoped_46f42fbd_lang = '';
+const style_css_vue_type_style_index_0_src_6157b569_scoped_6157b569_lang = '';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,normalizeStyle:_normalizeStyle} = await importShared('vue');
 
@@ -27,30 +27,34 @@ const _hoisted_15 = { class: "sq-task" };
 const _hoisted_16 = { class: "sq-task-heading" };
 const _hoisted_17 = { class: "sq-result" };
 const _hoisted_18 = { class: "sq-next" };
-const _hoisted_19 = { class: "sq-card" };
-const _hoisted_20 = {
+const _hoisted_19 = { class: "sq-task" };
+const _hoisted_20 = { class: "sq-task-heading" };
+const _hoisted_21 = { class: "sq-result" };
+const _hoisted_22 = { class: "sq-next" };
+const _hoisted_23 = { class: "sq-card" };
+const _hoisted_24 = {
   key: 0,
   class: "sq-card-body"
 };
-const _hoisted_21 = { class: "sq-hint sq-stock-note" };
-const _hoisted_22 = {
+const _hoisted_25 = { class: "sq-hint sq-stock-note" };
+const _hoisted_26 = {
   key: 0,
   class: "sq-inventory"
 };
-const _hoisted_23 = {
+const _hoisted_27 = {
   key: 1,
   class: "sq-empty"
 };
-const _hoisted_24 = {
+const _hoisted_28 = {
   key: 1,
   class: "sq-history"
 };
-const _hoisted_25 = { class: "sq-time" };
-const _hoisted_26 = {
+const _hoisted_29 = { class: "sq-time" };
+const _hoisted_30 = {
   key: 0,
   class: "sq-empty"
 };
-const _hoisted_27 = { class: "sq-footer" };
+const _hoisted_31 = { class: "sq-footer" };
 
 const {computed,onMounted,onUnmounted,ref} = await importShared('vue');
 
@@ -356,10 +360,35 @@ return (_ctx, _cache) => {
             _cache[14] || (_cache[14] = _createElementVNode("span", null, "下次执行时间", -1)),
             _createElementVNode("strong", null, _toDisplayString(view.value.brick_next || '—'), 1)
           ])
+        ]),
+        _createElementVNode("article", _hoisted_19, [
+          _createElementVNode("div", _hoisted_20, [
+            _createVNode(_component_v_icon, {
+              icon: "mdi-flask-outline",
+              color: "#8e44ad",
+              size: "20"
+            }),
+            _cache[15] || (_cache[15] = _createElementVNode("h4", null, "自动炼造魔丸", -1)),
+            _createVNode(_component_v_chip, {
+              size: "x-small",
+              variant: "tonal",
+              color: view.value.auto_craft ? '#8e44ad' : undefined
+            }, {
+              default: _withCtx(() => [
+                _createTextVNode(_toDisplayString(view.value.auto_craft ? '手动触发' : '未开启'), 1)
+              ]),
+              _: 1
+            }, 8, ["color"])
+          ]),
+          _createElementVNode("p", _hoisted_21, _toDisplayString(view.value.craft_result || '今日未执行炼造'), 1),
+          _createElementVNode("div", _hoisted_22, [
+            _cache[16] || (_cache[16] = _createElementVNode("span", null, "触发方式", -1)),
+            _createElementVNode("strong", null, _toDisplayString(view.value.auto_craft ? '保存后运行 / 手动运行' : '—'), 1)
+          ])
         ])
       ])
     ]),
-    _createElementVNode("section", _hoisted_19, [
+    _createElementVNode("section", _hoisted_23, [
       _createVNode(_component_v_tabs, {
         modelValue: tab.value,
         "onUpdate:modelValue": _cache[3] || (_cache[3] = $event => ((tab).value = $event)),
@@ -375,7 +404,7 @@ return (_ctx, _cache) => {
                 size: "18",
                 class: "mr-2"
               }),
-              _cache[15] || (_cache[15] = _createTextVNode("物品库存", -1))
+              _cache[17] || (_cache[17] = _createTextVNode("物品库存", -1))
             ]),
             _: 1
           }),
@@ -386,7 +415,7 @@ return (_ctx, _cache) => {
                 size: "18",
                 class: "mr-2"
               }),
-              _cache[16] || (_cache[16] = _createTextVNode("执行记录", -1))
+              _cache[18] || (_cache[18] = _createTextVNode("执行记录", -1))
             ]),
             _: 1
           })
@@ -394,10 +423,10 @@ return (_ctx, _cache) => {
         _: 1
       }, 8, ["modelValue"]),
       (tab.value === 'inventory')
-        ? (_openBlock(), _createElementBlock("div", _hoisted_20, [
-            _createElementVNode("p", _hoisted_21, _toDisplayString(stockNote.value), 1),
+        ? (_openBlock(), _createElementBlock("div", _hoisted_24, [
+            _createElementVNode("p", _hoisted_25, _toDisplayString(stockNote.value), 1),
             (items.value.length)
-              ? (_openBlock(), _createElementBlock("div", _hoisted_22, [
+              ? (_openBlock(), _createElementBlock("div", _hoisted_26, [
                   (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(items.value, (item) => {
                     return (_openBlock(), _createElementBlock("div", {
                       key: item.name,
@@ -413,7 +442,7 @@ return (_ctx, _cache) => {
                     ]))
                   }), 128))
                 ]))
-              : (_openBlock(), _createElementBlock("div", _hoisted_23, [
+              : (_openBlock(), _createElementBlock("div", _hoisted_27, [
                   _createVNode(_component_v_icon, {
                     icon: "mdi-package-variant",
                     size: "32"
@@ -421,13 +450,13 @@ return (_ctx, _cache) => {
                   _createElementVNode("p", null, _toDisplayString(loaded.value ? '暂无库存数据，运行任务后自动更新' : '正在读取库存'), 1)
                 ]))
           ]))
-        : (_openBlock(), _createElementBlock("div", _hoisted_24, [
+        : (_openBlock(), _createElementBlock("div", _hoisted_28, [
             _createVNode(_component_v_table, {
               density: "compact",
               hover: ""
             }, {
               default: _withCtx(() => [
-                _cache[17] || (_cache[17] = _createElementVNode("thead", null, [
+                _cache[19] || (_cache[19] = _createElementVNode("thead", null, [
                   _createElementVNode("tr", null, [
                     _createElementVNode("th", null, "执行时间"),
                     _createElementVNode("th", null, "清理 / 搬砖"),
@@ -437,7 +466,7 @@ return (_ctx, _cache) => {
                 _createElementVNode("tbody", null, [
                   (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(history.value, (record, index) => {
                     return (_openBlock(), _createElementBlock("tr", { key: index }, [
-                      _createElementVNode("td", _hoisted_25, _toDisplayString(formatTime(record.time)), 1),
+                      _createElementVNode("td", _hoisted_29, _toDisplayString(formatTime(record.time)), 1),
                       _createElementVNode("td", null, [
                         _createElementVNode("p", null, "清理：" + _toDisplayString(record.clean?.message || '未记录'), 1),
                         _createElementVNode("p", null, "搬砖：" + _toDisplayString(record.brick?.message || '未记录'), 1)
@@ -461,19 +490,19 @@ return (_ctx, _cache) => {
               _: 1
             }),
             (!history.value.length)
-              ? (_openBlock(), _createElementBlock("p", _hoisted_26, "暂无执行记录"))
+              ? (_openBlock(), _createElementBlock("p", _hoisted_30, "暂无执行记录"))
               : _createCommentVNode("", true)
           ]))
     ]),
-    _createElementVNode("footer", _hoisted_27, [
+    _createElementVNode("footer", _hoisted_31, [
       _createElementVNode("span", null, _toDisplayString(view.value.running ? '任务运行中，结果将自动更新' : '等待期间不访问站点'), 1),
-      _createElementVNode("span", null, "v" + _toDisplayString(view.value.version || '2.5.1') + " · xchenya", 1)
+      _createElementVNode("span", null, "v" + _toDisplayString(view.value.version || '2.6.0') + " · xchenya", 1)
     ])
   ]))
 }
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-46f42fbd"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-6157b569"]]);
 
 export { Page as default };

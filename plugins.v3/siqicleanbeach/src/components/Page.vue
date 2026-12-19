@@ -23,6 +23,7 @@
       <div class="sq-task-grid">
         <article class="sq-task"><div class="sq-task-heading"><v-icon icon="mdi-trash-can-outline" color="#27865d" size="20" /><h4>沙滩清理</h4><v-chip size="x-small" variant="tonal">{{ view.schedule || '读取中' }}</v-chip></div><p class="sq-result">{{ stats.clean_result || '暂无执行记录' }}</p><div class="sq-next"><span>下次执行时间</span><strong>{{ view.beach_next || '—' }}</strong></div></article>
         <article class="sq-task"><div class="sq-task-heading"><v-icon icon="mdi-wall" color="#b66b2a" size="20" /><h4>每日搬砖</h4><v-chip size="x-small" variant="tonal" :color="view.auto_brick ? '#b66b2a' : undefined">{{ view.auto_brick ? '已开启' : '未开启' }}</v-chip></div><p class="sq-result">{{ view.brick_today_result || '今日暂无成功搬砖记录' }}</p><div class="sq-next"><span>下次执行时间</span><strong>{{ view.brick_next || '—' }}</strong></div></article>
+        <article class="sq-task"><div class="sq-task-heading"><v-icon icon="mdi-flask-outline" color="#8e44ad" size="20" /><h4>自动炼造魔丸</h4><v-chip size="x-small" variant="tonal" :color="view.auto_craft ? '#8e44ad' : undefined">{{ view.auto_craft ? '手动触发' : '未开启' }}</v-chip></div><p class="sq-result">{{ view.craft_result || '今日未执行炼造' }}</p><div class="sq-next"><span>触发方式</span><strong>{{ view.auto_craft ? '保存后运行 / 手动运行' : '—' }}</strong></div></article>
       </div>
     </section>
 
@@ -38,7 +39,7 @@
         <p v-if="!history.length" class="sq-empty">暂无执行记录</p>
       </div>
     </section>
-    <footer class="sq-footer"><span>{{ view.running ? '任务运行中，结果将自动更新' : '等待期间不访问站点' }}</span><span>v{{ view.version || '2.5.1' }} · xchenya</span></footer>
+    <footer class="sq-footer"><span>{{ view.running ? '任务运行中，结果将自动更新' : '等待期间不访问站点' }}</span><span>v{{ view.version || '2.6.0' }} · xchenya</span></footer>
   </section>
 </template>
 

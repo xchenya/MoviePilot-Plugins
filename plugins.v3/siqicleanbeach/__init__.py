@@ -45,6 +45,7 @@ class CleanBeachConfig(BaseModel):
     enabled: bool = False
     notify: bool = True
     auto_brick: bool = False
+    auto_craft: bool = False
     cookie: str = ""
     schedule_mode: Literal["auto", "cron", "interval"] = "auto"
     cron: str = "1 */2 * * *"
@@ -70,9 +71,9 @@ class ConfigResponse(ActionResponse):
 
 class SiQiCleanBeach(_PluginBase):
     plugin_name = "思齐自动收垃圾"
-    plugin_desc = "自动清理沙滩和可选搬砖，支持站点冷却或固定时间；新调度未经真实联调。"
+    plugin_desc = "自动清理沙滩、每日搬砖和手动触发的魔丸炼造，支持站点冷却或固定时间。"
     plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
-    plugin_version = "2.5.1"
+    plugin_version = "2.6.0"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "siqicleanbeach_"
@@ -126,6 +127,16 @@ class SiQiCleanBeach(_PluginBase):
         "蚯蚓": "#e67e22"
     }
 
+    CRAFT_RECIPES = {
+        1: {"name": "木工件", "requires": {"砖块": 5, "木材": 1, "塑料袋": 1}},
+        2: {"name": "塑料件", "requires": {"砖块": 5, "塑料袋": 1, "瓶子": 1}},
+        3: {"name": "简易工具", "requires": {"螺丝": 2, "木工件": 2}},
+        4: {"name": "能量碎片", "requires": {"旧电池": 1, "塑料件": 2}},
+        5: {"name": "魔丸胚胎", "requires": {"破铜片": 1, "简易工具": 1, "能量碎片": 1}},
+        6: {"name": "魔丸", "requires": {"砖块": 10, "魔丸胚胎": 2}},
+    }
+    CRAFT_MAX_BATCH = {1: 100, 2: 100, 3: 100, 4: 1, 5: 100, 6: 25}
+
     def __init__(self):
         super().__init__()
         # V3 支持插件分身；可变数据和运行锁均属于当前实例。
@@ -146,6 +157,7 @@ class SiQiCleanBeach(_PluginBase):
         self._cron = "1 */2 * * *"
         self._interval_minutes = 121
         self._auto_brick = False
+        self._auto_craft = False
         self._brick_cron = ""
         self._brick_cron_error = ""
         self._brick_retry_limit = 1
@@ -186,6 +198,7 @@ class SiQiCleanBeach(_PluginBase):
         self._cron = (config.get("cron") or "1 */2 * * *").strip()
         self._interval_minutes = self.__safe_int(config.get("interval_minutes"), 121, min_value=1)
         self._auto_brick = bool(config.get("auto_brick", False))
+        self._auto_craft = bool(config.get("auto_craft", False))
         self._brick_cron = str(config.get("brick_cron") or "").strip()
         self._brick_cron_error = ""
         self._brick_retry_limit = min(10, self.__safe_int(config.get("brick_retry_limit"), 1, min_value=0))
@@ -239,6 +252,7 @@ class SiQiCleanBeach(_PluginBase):
             self.update_config({
                 "enabled": self._enabled,
                 "auto_brick": self._auto_brick,
+                "auto_craft": self._auto_craft,
                 "brick_cron": self._brick_cron,
                 "brick_retry_limit": self._brick_retry_limit,
                 "cookie": self._cookie,
@@ -464,7 +478,7 @@ class SiQiCleanBeach(_PluginBase):
     def get_config_api(self) -> Dict[str, Any]:
         return {
             "enabled": self._enabled, "notify": self._notify,
-            "auto_brick": self._auto_brick, "cookie": self._cookie,
+            "auto_brick": self._auto_brick, "auto_craft": self._auto_craft, "cookie": self._cookie,
             "schedule_mode": self._schedule_mode, "cron": self._cron,
             "interval_minutes": self._interval_minutes, "brick_cron": self._brick_cron,
             "brick_retry_limit": self._brick_retry_limit, "run_once": False,
@@ -515,7 +529,9 @@ class SiQiCleanBeach(_PluginBase):
                     "brick_next": self.__due_text("brick_due_at", compact=True) if self._auto_brick else "未开启",
                     "brick_today_result": self.__brick_today_result(), "last_result": last_result,
                     "running": self._lock.locked(), "enabled": self._enabled,
-                    "auto_brick": self._auto_brick, "auth_blocked": self._auth_blocked,
+                    "auto_brick": self._auto_brick, "auto_craft": self._auto_craft,
+                    "craft_result": self._stats.get("craft_result", "今日未执行炼造"),
+                    "auth_blocked": self._auth_blocked,
                     "version": self.plugin_version, "timezone": settings.TZ,
                     "daily_bricks": daily_bricks,
                 },
@@ -583,14 +599,16 @@ class SiQiCleanBeach(_PluginBase):
         brick_timed = auto or bool(self._brick_cron) or bool(self._stats.get("brick_retry_count")) or brick_only
         brick_due = self._auto_brick and (not scheduled or not self._brick_cron_error and (
             not brick_timed or not self.__valid_due(brick_at) or now >= brick_at))
+        craft_due = self._auto_craft and not scheduled
         if scheduled and not clean_due and not brick_due:
             self._lock.release()
             return {"status": "waiting", "message": "等待站点冷却到期"}
         clean = {"success": True, "message": "本轮未安排清理" if brick_only else "沙滩冷却中，正常等待", "skipped": True, "trash": 0}
         brick = {"success": True, "message": "未到每日搬砖时间，正常等待" if self._auto_brick else "未开启",
                  "skipped": True, "bricks_moved": 0}
+        craft = {"success": True, "message": "未开启", "skipped": True, "crafted": 0}
         refreshed = False
-        clean_ran = brick_ran = False
+        clean_ran = brick_ran = craft_ran = False
         beach_started_at = None
         preflight_failed = False
         prefetched = False
@@ -645,13 +663,21 @@ class SiQiCleanBeach(_PluginBase):
                             self._inventory = inventory
                             self._stats["last_update"] = time.time()
                             refreshed = True
+                    if craft_due and not clean.get("auth_failed") and not brick.get("auth_failed"):
+                        craft_ran = True
+                        if refreshed:
+                            craft = self.__craft_magic_pills(cookie)
+                            refreshed = refreshed or craft.get("inventory_refreshed", False)
+                        else:
+                            craft = {"success": False, "message": "库存未刷新，跳过炼造以避免误消耗", "crafted": 0}
             if self._inventory_auth_failed:
                 clean.update(success=False, auth_failed=True, message="Cookie失效，请重新登录")
             if clean.get("auth_failed"):
                 brick.update(success=False, auth_failed=True, message="认证失败，停止后续请求")
-            status = "auth_failed" if clean.get("auth_failed") or brick.get("auth_failed") else (
-                "cancelled" if clean.get("cancelled") or brick.get("cancelled") else (
-                    "completed" if clean.get("success") and brick.get("success") else "partial"
+            status = "auth_failed" if clean.get("auth_failed") or brick.get("auth_failed") or craft.get("auth_failed") else (
+                "cancelled" if clean.get("cancelled") or brick.get("cancelled") or craft.get("cancelled") else (
+                    "completed" if clean.get("success") and brick.get("success")
+                    and (not craft_ran or craft.get("success")) else "partial"
                 )
             )
         except Exception as exc:
@@ -666,14 +692,18 @@ class SiQiCleanBeach(_PluginBase):
                 if clean.get("success") and not clean.get("skipped"):
                     clean_text = f"收集{clean['trash']}个垃圾" if clean.get("trash") is not None else "收集成功（数量未知）"
                 brick_text = brick.get("message", "未知")
+                craft_text = craft.get("message", "未执行")
                 daily = brick.get("daily_bricks") if brick_ran else self._stats.get("daily_bricks")
                 moved = brick.get("bricks_moved", 0)
                 message = (f"清理：{clean_text}；搬砖：{brick_text}；本次{moved}块，"
                            f"今日{daily if daily is not None else '未知'}/50，库存{stock if stock is not None else '未知'}"
                            f"（{'本次已刷新' if refreshed else '缓存，非本次刷新'}）")
+                if craft_ran:
+                    message += f"；炼造：{craft_text}"
                 record = not ((auto or brick_only) and status == "completed" and clean.get("skipped") and brick.get("skipped"))
                 if record:
                     self._stats.update(clean_result=clean_text, brick_result=brick_text,
+                                       craft_result=craft_text if craft_ran else self._stats.get("craft_result", "今日未执行炼造"),
                                        bricks_moved=moved, last_result=message, last_run=time.time())
                 self._stats.update(inventory_refreshed=refreshed, total_items_count=total)
                 if brick_ran:
@@ -682,7 +712,8 @@ class SiQiCleanBeach(_PluginBase):
                 if not record:
                     status = "waiting"
                 result = self.__new_result(status=status, message=message)
-                result["data"] = {"clean": clean, "brick": brick, "trash": clean.get("trash", 0),
+                result["data"] = {"clean": clean, "brick": brick, "craft": craft,
+                                  "trash": clean.get("trash", 0),
                                   "total_count": total, "brick_inventory": stock, "inventory_refreshed": refreshed}
                 if record:
                     history = self._stats.get("history", [])
@@ -717,7 +748,7 @@ class SiQiCleanBeach(_PluginBase):
                     self.__schedule_next()
         return result
 
-    def __request_action(self, cookie: str, action: str) -> Dict[str, Any]:
+    def __request_action(self, cookie: str, action: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """只接受 JSON；不跟随写请求重定向，也不重试写请求。"""
         if self._stop_event.is_set():
             return {"success": False, "cancelled": True, "message": "插件停止或配置已重载，停止后续请求"}
@@ -726,12 +757,15 @@ class SiQiCleanBeach(_PluginBase):
         try:
             cookies = self.__cookie_to_dict(cookie)
             http = self._session if self._session is not None else requests
+            request_data = {"action": action}
+            if payload:
+                request_data.update(payload)
             response = http.post(
                 self.MOWAN_URL,
                 headers={"content-type": "application/x-www-form-urlencoded",
                          "user-agent": self._user_agent, "accept": "application/json",
                          "origin": self.BASE_URL, "referer": self.MOWAN_URL},
-                cookies=cookies, data={"action": action},
+                cookies=cookies, data=request_data,
                 timeout=(10, 30),
                 verify=True, allow_redirects=False,
             )
@@ -890,6 +924,106 @@ class SiQiCleanBeach(_PluginBase):
                 return {**result, "success": True, "message": "搬砖完成，已达每日上限"}
         return {**result, "message": "已达最大请求次数，停止"}
 
+    @classmethod
+    def __magic_craft_plan(cls, inventory: Dict[str, Dict[str, Any]], target: int = 25):
+        """根据当前库存计算完整中间材料链，返回配方数量，不猜测缺失库存。"""
+        counts = {}
+        for name, item in inventory.items():
+            value = item.get("count") if isinstance(item, dict) else item
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                return None, "库存字段异常，停止炼造"
+            counts[name] = value
+        required_names = {
+            "砖块", "木材", "塑料袋", "瓶子", "螺丝", "旧电池", "破铜片",
+            "木工件", "塑料件", "简易工具", "能量碎片", "魔丸胚胎", "魔丸",
+        }
+        if not required_names.issubset(counts):
+            return None, "库存字段不完整，停止炼造"
+        target = max(0, min(25, int(target)))
+        for quantity in range(target, 0, -1):
+            embryos = max(0, quantity * 2 - counts["魔丸胚胎"])
+            tools = max(0, embryos - counts["简易工具"])
+            energy = max(0, embryos - counts["能量碎片"])
+            wood_parts = max(0, tools * 2 - counts["木工件"])
+            plastic_parts = max(0, energy * 2 - counts["塑料件"])
+            demands = {
+                "砖块": quantity * 10 + wood_parts * 5 + plastic_parts * 5,
+                "木材": wood_parts,
+                "塑料袋": wood_parts + plastic_parts,
+                "瓶子": plastic_parts,
+                "螺丝": tools * 2,
+                "旧电池": energy,
+                "破铜片": embryos,
+            }
+            if all(counts[name] >= needed for name, needed in demands.items()):
+                return {
+                    1: wood_parts,
+                    2: plastic_parts,
+                    3: tools,
+                    4: energy,
+                    5: embryos,
+                    6: quantity,
+                }, f"计划炼造{quantity}颗魔丸"
+        return {}, "材料不足，无法炼造魔丸"
+
+    def __craft_magic_pills(self, cookie: str) -> Dict[str, Any]:
+        plan, planning_message = self.__magic_craft_plan(self._inventory)
+        if plan is None:
+            return {"success": False, "message": planning_message, "crafted": 0}
+        if not plan:
+            return {"success": True, "skipped": True, "message": planning_message, "crafted": 0}
+
+        target = plan[6]
+        completed = {}
+        for recipe_id in range(1, 7):
+            remaining = plan.get(recipe_id, 0)
+            while remaining > 0:
+                batch = min(remaining, self.CRAFT_MAX_BATCH[recipe_id])
+                response = self.__request_action(
+                    cookie, "craft_item", {"recipe_id": recipe_id, "quantity": batch}
+                )
+                if response.get("cancelled"):
+                    return {"success": False, "cancelled": True, "message": response["message"],
+                            "crafted": 0, "steps": completed}
+                if not response.get("success"):
+                    refreshed = self.__fetch_inventory(cookie)
+                    if refreshed is not None:
+                        self._inventory = refreshed
+                    self._stats["craft_uncertain"] = True
+                    return {
+                        "success": False,
+                        "auth_failed": response.get("auth_failed", False),
+                        "timeout": response.get("timeout", False),
+                        "message": f"{self.CRAFT_RECIPES[recipe_id]['name']}炼造失败，已停止后续步骤：{response.get('message', '结果未知')}",
+                        "crafted": 0,
+                        "steps": completed,
+                        "inventory_refreshed": refreshed is not None,
+                    }
+                completed[recipe_id] = completed.get(recipe_id, 0) + batch
+                remaining -= batch
+                refreshed = self.__fetch_inventory(cookie)
+                if refreshed is None:
+                    self._stats["craft_uncertain"] = True
+                    return {
+                        "success": False,
+                        "message": f"{self.CRAFT_RECIPES[recipe_id]['name']}已提交，但库存复核失败，停止后续步骤",
+                        "crafted": 0,
+                        "steps": completed,
+                        "inventory_refreshed": False,
+                    }
+                self._inventory = refreshed
+
+        self._stats.pop("craft_uncertain", None)
+        self._stats["craft_last_target"] = target
+        return {
+            "success": True,
+            "skipped": False,
+            "crafted": target,
+            "steps": completed,
+            "inventory_refreshed": True,
+            "message": f"已按材料炼造{target}颗魔丸",
+        }
+
     def __fetch_inventory(self, cookie: str) -> Optional[Dict[str, Any]]:
         """从库存 DOM 解析数据，避免正则匹配嵌套 div 时截断内容。"""
         try:
@@ -1033,6 +1167,7 @@ class SiQiCleanBeach(_PluginBase):
             self.update_config({
                 "enabled": self._enabled,
                 "auto_brick": self._auto_brick,
+                "auto_craft": self._auto_craft,
                 "brick_cron": self._brick_cron,
                 "brick_retry_limit": self._brick_retry_limit,
                 "cookie": self._cookie,

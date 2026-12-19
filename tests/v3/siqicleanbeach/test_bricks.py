@@ -262,12 +262,88 @@ def test_old_config_and_every_save_path(plugin):
     assert form is None
 
 
+def craft_inventory(**overrides):
+    counts = {
+        "砖块": 0, "木材": 0, "塑料袋": 0, "瓶子": 0, "螺丝": 0,
+        "旧电池": 0, "破铜片": 0, "木工件": 0, "塑料件": 0,
+        "简易工具": 0, "能量碎片": 0, "魔丸胚胎": 0, "魔丸": 0,
+    }
+    counts.update(overrides)
+    return {name: {"name": name, "count": count} for name, count in counts.items()}
+
+
+def test_magic_craft_plan_uses_existing_embryos_and_caps_at_25(plugin):
+    plan, message = plugin._SiQiCleanBeach__magic_craft_plan(
+        craft_inventory(砖块=4110, 魔丸胚胎=50)
+    )
+    assert plan == {1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 25}
+    assert message == "计划炼造25颗魔丸"
+
+
+def test_magic_craft_plan_builds_all_intermediate_materials(plugin):
+    plan, message = plugin._SiQiCleanBeach__magic_craft_plan(
+        craft_inventory(砖块=100, 木材=4, 塑料袋=8, 瓶子=4, 螺丝=4,
+                        旧电池=2, 破铜片=2)
+    )
+    assert plan == {1: 4, 2: 4, 3: 2, 4: 2, 5: 2, 6: 1}
+    assert message == "计划炼造1颗魔丸"
+
+
+def test_magic_craft_posts_recipe_chain_and_rechecks_inventory(plugin, monkeypatch):
+    plugin._inventory = craft_inventory(砖块=100, 木材=4, 塑料袋=8, 瓶子=4, 螺丝=4,
+                                        旧电池=2, 破铜片=2)
+    post = posts(monkeypatch, *[response(dict(success=True)) for _ in range(7)])
+    refreshed = craft_inventory(砖块=100, 木材=4, 塑料袋=8, 瓶子=4, 螺丝=4,
+                                旧电池=2, 破铜片=2, 木工件=4, 塑料件=4,
+                                简易工具=2, 能量碎片=2, 魔丸胚胎=2, 魔丸=1)
+    plugin._SiQiCleanBeach__fetch_inventory = Mock(side_effect=[refreshed] * 7)
+    result = plugin._SiQiCleanBeach__craft_magic_pills(plugin._cookie)
+    assert result["success"] and result["crafted"] == 1
+    assert [call.kwargs["data"] for call in post.call_args_list] == [
+        {"action": "craft_item", "recipe_id": 1, "quantity": 4},
+        {"action": "craft_item", "recipe_id": 2, "quantity": 4},
+        {"action": "craft_item", "recipe_id": 3, "quantity": 2},
+        {"action": "craft_item", "recipe_id": 4, "quantity": 1},
+        {"action": "craft_item", "recipe_id": 4, "quantity": 1},
+        {"action": "craft_item", "recipe_id": 5, "quantity": 2},
+        {"action": "craft_item", "recipe_id": 6, "quantity": 1},
+    ]
+
+
+def test_magic_craft_timeout_stops_and_reconciles(plugin, monkeypatch):
+    plugin._inventory = craft_inventory(砖块=100, 魔丸胚胎=2)
+    post = posts(monkeypatch, requests.Timeout())
+    refreshed = craft_inventory(砖块=90, 魔丸胚胎=2, 魔丸=1)
+    plugin._SiQiCleanBeach__fetch_inventory = Mock(return_value=refreshed)
+    result = plugin._SiQiCleanBeach__craft_magic_pills(plugin._cookie)
+    assert not result["success"] and result["inventory_refreshed"]
+    assert "craft_uncertain" in plugin._stats
+    assert post.call_count == 1
+
+
+def test_auto_craft_runs_for_manual_task_only(plugin, monkeypatch):
+    plugin._auto_brick = False
+    plugin._auto_craft = True
+    post = posts(monkeypatch, response(dict(success=True)), response(dict(success=True, collected=1)))
+    monkeypatch.setattr(requests, "get", Mock(return_value=response(text='''
+        <div class="inventory-grid"><div class="inventory-item">
+        <div class="item-name">砖块</div><div class="item-count">100</div>
+        </div></div>''')))
+    craft = Mock(return_value={"success": True, "message": "已按材料炼造1颗魔丸", "crafted": 1,
+                               "inventory_refreshed": True})
+    plugin._SiQiCleanBeach__craft_magic_pills = craft
+    result = plugin.run_clean_task()
+    assert result["status"] == "completed" and craft.call_count == 1
+    assert "炼造：已按材料炼造1颗魔丸" in result["message"]
+    assert post.call_count == 2
+
+
 def test_vue_contract_returns_cached_data_and_private_settings_separately(plugin, monkeypatch):
     monkeypatch.setattr(requests, "get", Mock(side_effect=AssertionError("No site reads")))
     monkeypatch.setattr(requests, "post", Mock(side_effect=AssertionError("No site writes")))
     plugin._stats.update(brick_uncertain_reset="server-day", daily_bricks=12)
     plugin._inventory = {"砖块": {"count": 23}}
-    assert plugin.get_render_mode() == ("vue", "dist/assets-v2.5.1")
+    assert plugin.get_render_mode() == ("vue", "dist/assets-v2.6.0")
     assert plugin.get_page() == []
     form, config = plugin.get_form()
     assert form is None and config == plugin.get_config_api()

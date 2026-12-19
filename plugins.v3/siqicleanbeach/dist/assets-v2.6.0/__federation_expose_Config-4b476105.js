@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-054b33c3.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-c4c0bc37.js';
 
-const style_css_vue_type_style_index_0_src_633d69cf_scoped_633d69cf_lang = '';
+const style_css_vue_type_style_index_0_src_f02cd809_scoped_f02cd809_lang = '';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,withCtx:_withCtx,createTextVNode:_createTextVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,normalizeClass:_normalizeClass,normalizeStyle:_normalizeStyle} = await importShared('vue');
 
@@ -46,7 +46,7 @@ const _sfc_main = {
 
 const props = __props;
 const emit = __emit;
-const config = reactive({ enabled: false, notify: true, run_once: false, schedule_mode: 'auto', cron: '1 */2 * * *', interval_minutes: 121, auto_brick: false, brick_cron: '', brick_retry_limit: 1, cookie: '' });
+const config = reactive({ enabled: false, notify: true, run_once: false, schedule_mode: 'auto', cron: '1 */2 * * *', interval_minutes: 121, auto_brick: false, auto_craft: false, brick_cron: '', brick_retry_limit: 1, cookie: '' });
 const loading = ref(false);
 const loaded = ref(false);
 const saving = ref(false);
@@ -57,6 +57,7 @@ const modes = [{ title: '按站点冷却（推荐）', value: 'auto' }, { title:
 const switches = [
   { key: 'enabled', label: '启用插件', description: '开启后台定时任务', icon: 'mdi-power-plug-outline', accent: '39,134,93', color: '#27865d' },
   { key: 'notify', label: '运行通知', description: '通过 MP 发送任务结果', icon: 'mdi-bell-outline', accent: '65,115,193', color: '#4173c1' },
+  { key: 'auto_craft', label: '自动炼造魔丸', description: '手动运行时补齐材料并炼造，单次最多25颗', icon: 'mdi-flask-outline', accent: '142,68,173', color: '#8e44ad' },
   { key: 'run_once', label: '保存后运行一次', description: '运行后自动关闭此开关', icon: 'mdi-play-circle-outline', accent: '139,91,171', color: '#8b5bab' },
 ];
 const apiGet = (path) => props.api.get(`plugin/${props.pluginId}${path}`);
@@ -397,7 +398,7 @@ return (_ctx, _cache) => {
       ])
     ], 8, _hoisted_6),
     _createElementVNode("footer", _hoisted_21, [
-      _cache[22] || (_cache[22] = _createElementVNode("span", null, "v2.5.1 · xchenya", -1)),
+      _cache[22] || (_cache[22] = _createElementVNode("span", null, "v2.6.0 · xchenya", -1)),
       _createVNode(_component_v_btn, {
         variant: "text",
         size: "small",
@@ -416,6 +417,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-633d69cf"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-f02cd809"]]);
 
 export { Config as default };
