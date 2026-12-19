@@ -273,7 +273,8 @@ def make_page(state, plugin_id="KeepFrdsChristmas"):
         status = "unknown"
 
     content = []
-    banner = "\n".join(filter(None, (state.get("error"), state.get("notice"))))
+    # 领取成功、待核验等状态已经在奖励卡片和日历中体现，页面顶部只保留真正的错误。
+    banner = state.get("error") or ""
     if banner:
         content.append(
             _node(

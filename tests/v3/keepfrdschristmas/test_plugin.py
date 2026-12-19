@@ -212,6 +212,7 @@ class ChristmasPluginTests(unittest.TestCase):
         view = str(self.plugin.get_page())
         for text in ("今日礼盒已打开", "1 / 24", "+2,511 魔力", "138 人点赞", "10:55:46", "11:05:46"):
             self.assertIn(text, view)
+        self.assertNotIn("今日礼盒领取成功", view)
 
     def test_total_reward_sums_saved_gifts_by_date_for_the_current_season(self):
         """站点同步的历史奖励直接计入，同额的不同日期分别计入。"""
@@ -241,7 +242,8 @@ class ChristmasPluginTests(unittest.TestCase):
         """结果未知时，插件重新加载后仍只核验状态。"""
         self.timeout = True
         self.assertFalse(self.plugin.claim().success)
-        self.assertIn("本轮领取结果待核验", str(self.plugin.get_page()))
+        self.assertIn("\u5df2\u63d0\u4ea4\u9886\u53d6\u8bf7\u6c42", str(self.plugin.get_page()))
+        self.assertNotIn("\u672c\u8f6e\u9886\u53d6\u7ed3\u679c\u5f85\u6838\u9a8c", str(self.plugin.get_page()))
         restarted = self.module.KeepFrdsChristmas()
         restarted.init_plugin()
         self.assertTrue(restarted.claim().success)
@@ -252,7 +254,7 @@ class ChristmasPluginTests(unittest.TestCase):
         self.target = "https://example.invalid/christmas.php"
         self.assertTrue(self.plugin.claim().success)
         self.assertEqual(self.methods, ["GET"])
-        self.assertIn("站点领取按钮暂未识别", str(self.plugin.get_page()))
+        self.assertNotIn("\u7ad9\u70b9\u9886\u53d6\u6309\u94ae\u6682\u672a\u8bc6\u522b", str(self.plugin.get_page()))
 
     def test_button_for_different_date_cannot_be_submitted(self):
         """即使礼盒上显示今天的数字，日期字段不符时也不提交。"""
@@ -260,7 +262,7 @@ class ChristmasPluginTests(unittest.TestCase):
         with patch.object(self.site.SiteClient, "_get_page", return_value=page):
             self.assertTrue(self.plugin.claim().success)
         self.assertEqual(self.methods, [])
-        self.assertIn("站点领取按钮暂未识别", str(self.plugin.get_page()))
+        self.assertNotIn("\u7ad9\u70b9\u9886\u53d6\u6309\u94ae\u6682\u672a\u8bc6\u522b", str(self.plugin.get_page()))
 
     def test_frontend_routes_with_moviepilot_prefix(self):
         """按宿主的实例前缀规则注册插件接口并请求真实前端路径。"""
