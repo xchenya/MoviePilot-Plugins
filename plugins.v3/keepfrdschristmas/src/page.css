@@ -177,7 +177,14 @@
   pointer-events: none;
 }
 
-.frds-settings-entry :deep(.v-btn) { pointer-events: auto; }
+.frds-settings-entry :deep(.frds-settings-button) {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 10px;
+  pointer-events: auto;
+}
 
 .frds-view :deep(.frds-metrics) {
   display: grid;

@@ -22,6 +22,6 @@ MoviePilot v3 独立插件。支持 PT@KEEPFRDS [圣诞倒数日历](https://pt.
 
 已在站点活动页核对日期按钮和点赞表单。离线测试覆盖只读刷新、当天领取、历史礼盒回看、点赞与取消点赞及结果核验。
 
-## 1.3.3 - Proxy failure boundary
+## 1.3.4 设置入口
 
-When MP proxy mode is enabled without a usable host proxy configuration, the plugin stops explicitly instead of silently changing to a direct connection.
+移除页面底部的“设置”文字提示，改用方形原生齿轮图标按钮。启用 MP 代理但宿主没有可用代理配置时，插件会明确停止，避免静默切换为直连。

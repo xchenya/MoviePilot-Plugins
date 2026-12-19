@@ -130,9 +130,17 @@ onMounted(loadPage)
     </VAlert>
     <SchemaNode v-for="(node, index) in page" :key="index" :node="node" :busy="running || likeBusy" @action="handleAction" />
     <div v-if="show_switch" class="frds-settings-entry">
-      <VBtn color="primary" prepend-icon="mdi-cog-outline" rounded="pill" aria-label="打开插件设置" @click="emit('switch', 'config')">
-        设置
-      </VBtn>
+      <VBtn
+        icon="mdi-cog-outline"
+        color="primary"
+        variant="tonal"
+        class="frds-settings-button"
+        size="40"
+        rounded="lg"
+        aria-label="打开插件设置"
+        title="打开插件设置"
+        @click="emit('switch', 'config')"
+      />
     </div>
   </div>
 
