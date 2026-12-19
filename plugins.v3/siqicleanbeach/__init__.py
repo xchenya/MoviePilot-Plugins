@@ -46,6 +46,8 @@ class CleanBeachConfig(BaseModel):
     notify: bool = True
     auto_brick: bool = False
     auto_craft: bool = False
+    craft_quantity: int = Field(default=25, ge=1, le=25)
+    craft_until_exhausted: bool = False
     cookie: str = ""
     schedule_mode: Literal["auto", "cron", "interval"] = "auto"
     cron: str = "1 */2 * * *"
@@ -73,7 +75,7 @@ class SiQiCleanBeach(_PluginBase):
     plugin_name = "思齐自动收垃圾"
     plugin_desc = "自动清理沙滩、每日搬砖和手动触发的魔丸炼造，支持站点冷却或固定时间。"
     plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
-    plugin_version = "2.6.0"
+    plugin_version = "2.6.1"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "siqicleanbeach_"
@@ -158,6 +160,8 @@ class SiQiCleanBeach(_PluginBase):
         self._interval_minutes = 121
         self._auto_brick = False
         self._auto_craft = False
+        self._craft_quantity = 25
+        self._craft_until_exhausted = False
         self._brick_cron = ""
         self._brick_cron_error = ""
         self._brick_retry_limit = 1
@@ -199,6 +203,8 @@ class SiQiCleanBeach(_PluginBase):
         self._interval_minutes = self.__safe_int(config.get("interval_minutes"), 121, min_value=1)
         self._auto_brick = bool(config.get("auto_brick", False))
         self._auto_craft = bool(config.get("auto_craft", False))
+        self._craft_quantity = min(25, self.__safe_int(config.get("craft_quantity"), 25, min_value=1))
+        self._craft_until_exhausted = bool(config.get("craft_until_exhausted", False))
         self._brick_cron = str(config.get("brick_cron") or "").strip()
         self._brick_cron_error = ""
         self._brick_retry_limit = min(10, self.__safe_int(config.get("brick_retry_limit"), 1, min_value=0))
@@ -253,6 +259,8 @@ class SiQiCleanBeach(_PluginBase):
                 "enabled": self._enabled,
                 "auto_brick": self._auto_brick,
                 "auto_craft": self._auto_craft,
+                "craft_quantity": self._craft_quantity,
+                "craft_until_exhausted": self._craft_until_exhausted,
                 "brick_cron": self._brick_cron,
                 "brick_retry_limit": self._brick_retry_limit,
                 "cookie": self._cookie,
@@ -295,6 +303,15 @@ class SiQiCleanBeach(_PluginBase):
                 "auth": "bear",
                 "summary": "立即清理思齐沙滩",
                 "description": "按当前插件配置立即执行一次清理沙滩任务。",
+                "response_model": ActionResponse
+            },
+            {
+                "path": "/craft",
+                "endpoint": self.run_craft_api,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "立即炼造魔丸",
+                "description": "只刷新库存并按炼造设置执行魔丸炼造，不触发沙滩清理或搬砖。",
                 "response_model": ActionResponse
             },
             {
@@ -475,10 +492,88 @@ class SiQiCleanBeach(_PluginBase):
             logger.error(f"启动收垃圾任务失败：{exc.__class__.__name__}")
             return {"success": False, "message": "无法启动后台任务，请检查日志"}
         return {"success": True, "message": "任务已启动，完成后可查看详情或等待通知"}
+
+    def _queue_craft_run(self) -> bool:
+        if not self._lock.acquire(blocking=False):
+            return False
+        try:
+            self._stop_event.clear()
+            threading.Thread(target=self.run_craft_task, kwargs={"reserved": True}, daemon=True).start()
+        except Exception:
+            self._lock.release()
+            raise
+        return True
+
+    def run_craft_api(self) -> Dict[str, Any]:
+        if not self._auto_craft:
+            return {"success": False, "message": "请先在配置中开启自动炼造魔丸"}
+        try:
+            if not self._queue_craft_run():
+                return {"success": False, "message": "已有任务正在执行"}
+        except Exception as exc:
+            logger.error(f"启动魔丸炼造失败：{exc.__class__.__name__}")
+            return {"success": False, "message": "无法启动炼造任务，请检查日志"}
+        return {"success": True, "message": "炼造任务已启动，完成后可刷新查看结果"}
+
+    def run_craft_task(self, reserved: bool = False) -> Dict[str, Any]:
+        with self._schedule_lock:
+            if not reserved and not self._lock.acquire(blocking=False):
+                return {"status": "running", "message": "已有任务正在执行"}
+            if not reserved:
+                self._stop_event.clear()
+        craft = {"success": False, "crafted": 0, "message": "缺少有效 Cookie"}
+        refreshed = False
+        self._inventory_auth_failed = False
+        try:
+            cookie = (self._cookie or self.__get_site_cookie() or "").strip()
+            if cookie and "c_secure_pass=" in cookie:
+                self._session = requests.Session()
+                inventory = self.__fetch_inventory(cookie)
+                if inventory is not None:
+                    self._inventory = inventory
+                    self._stats["last_update"] = time.time()
+                    refreshed = True
+                    craft = self.__craft_magic_pills(cookie)
+                elif self._inventory_auth_failed:
+                    craft = {"success": False, "auth_failed": True, "crafted": 0,
+                             "message": "Cookie失效，请重新登录"}
+                else:
+                    craft = {"success": False, "crafted": 0,
+                             "message": "库存读取失败，跳过炼造以避免误消耗"}
+            status = "auth_failed" if craft.get("auth_failed") else (
+                "cancelled" if craft.get("cancelled") else ("completed" if craft.get("success") else "partial")
+            )
+            message = f"炼造：{craft.get('message', '未知')}；库存{'已刷新' if refreshed else '未刷新'}"
+            self._stats.update(craft_result=craft.get("message", "未知"), inventory_refreshed=refreshed,
+                               total_items_count=sum(item.get("count", 0) for item in self._inventory.values()),
+                               last_result=message, last_run=time.time())
+            result = self.__new_result(status=status, message=message)
+            result["data"] = {"craft": craft, "inventory_refreshed": refreshed}
+            history = self._stats.get("history", [])
+            history.append({"time": result["timestamp"], "result": message, "status": status,
+                            "clean": {"message": "未执行"}, "brick": {"message": "未执行"},
+                            "craft": craft, **result["data"]})
+            self._stats["history"] = history[-20:]
+            self.__finish_task(result, notify=True)
+            return result
+        except Exception as exc:
+            logger.error(f"思齐炼造任务异常：{exc.__class__.__name__}")
+            result = self.__new_result(status="error", message="炼造任务异常，请检查日志")
+            self.__finish_task(result, notify=True)
+            return result
+        finally:
+            try:
+                if self._session is not None:
+                    self._session.close()
+            finally:
+                self._session = None
+                self._lock.release()
     def get_config_api(self) -> Dict[str, Any]:
         return {
             "enabled": self._enabled, "notify": self._notify,
-            "auto_brick": self._auto_brick, "auto_craft": self._auto_craft, "cookie": self._cookie,
+            "auto_brick": self._auto_brick, "auto_craft": self._auto_craft,
+            "craft_quantity": self._craft_quantity,
+            "craft_until_exhausted": self._craft_until_exhausted, "cookie": self._cookie,
             "schedule_mode": self._schedule_mode, "cron": self._cron,
             "interval_minutes": self._interval_minutes, "brick_cron": self._brick_cron,
             "brick_retry_limit": self._brick_retry_limit, "run_once": False,
@@ -530,6 +625,8 @@ class SiQiCleanBeach(_PluginBase):
                     "brick_today_result": self.__brick_today_result(), "last_result": last_result,
                     "running": self._lock.locked(), "enabled": self._enabled,
                     "auto_brick": self._auto_brick, "auto_craft": self._auto_craft,
+                    "craft_quantity": self._craft_quantity,
+                    "craft_until_exhausted": self._craft_until_exhausted,
                     "craft_result": self._stats.get("craft_result", "今日未执行炼造"),
                     "auth_blocked": self._auth_blocked,
                     "version": self.plugin_version, "timezone": settings.TZ,
@@ -967,62 +1064,79 @@ class SiQiCleanBeach(_PluginBase):
         return {}, "材料不足，无法炼造魔丸"
 
     def __craft_magic_pills(self, cookie: str) -> Dict[str, Any]:
-        plan, planning_message = self.__magic_craft_plan(self._inventory)
-        if plan is None:
-            return {"success": False, "message": planning_message, "crafted": 0}
-        if not plan:
-            return {"success": True, "skipped": True, "message": planning_message, "crafted": 0}
-
-        target = plan[6]
+        max_mode = self._craft_until_exhausted
+        total_crafted = 0
         completed = {}
-        for recipe_id in range(1, 7):
-            remaining = plan.get(recipe_id, 0)
-            while remaining > 0:
-                batch = min(remaining, self.CRAFT_MAX_BATCH[recipe_id])
-                response = self.__request_action(
-                    cookie, "craft_item", {"recipe_id": recipe_id, "quantity": batch}
-                )
-                if response.get("cancelled"):
-                    return {"success": False, "cancelled": True, "message": response["message"],
-                            "crafted": 0, "steps": completed}
-                if not response.get("success"):
-                    refreshed = self.__fetch_inventory(cookie)
-                    if refreshed is not None:
-                        self._inventory = refreshed
-                    self._stats["craft_uncertain"] = True
-                    return {
-                        "success": False,
-                        "auth_failed": response.get("auth_failed", False),
-                        "timeout": response.get("timeout", False),
-                        "message": f"{self.CRAFT_RECIPES[recipe_id]['name']}炼造失败，已停止后续步骤：{response.get('message', '结果未知')}",
-                        "crafted": 0,
-                        "steps": completed,
-                        "inventory_refreshed": refreshed is not None,
-                    }
-                completed[recipe_id] = completed.get(recipe_id, 0) + batch
-                remaining -= batch
-                refreshed = self.__fetch_inventory(cookie)
-                if refreshed is None:
-                    self._stats["craft_uncertain"] = True
-                    return {
-                        "success": False,
-                        "message": f"{self.CRAFT_RECIPES[recipe_id]['name']}已提交，但库存复核失败，停止后续步骤",
-                        "crafted": 0,
-                        "steps": completed,
-                        "inventory_refreshed": False,
-                    }
-                self._inventory = refreshed
+        while True:
+            plan, planning_message = self.__magic_craft_plan(self._inventory, self._craft_quantity)
+            if plan is None:
+                return {"success": False, "message": planning_message, "crafted": total_crafted,
+                        "steps": completed, "inventory_refreshed": total_crafted > 0}
+            if not plan:
+                self._stats.pop("craft_uncertain", None)
+                if total_crafted:
+                    return {"success": True, "skipped": False, "crafted": total_crafted,
+                            "steps": completed, "inventory_refreshed": True,
+                            "message": f"已炼造{total_crafted}颗魔丸，剩余材料不足"}
+                return {"success": True, "skipped": True, "message": planning_message, "crafted": 0}
 
-        self._stats.pop("craft_uncertain", None)
-        self._stats["craft_last_target"] = target
-        return {
-            "success": True,
-            "skipped": False,
-            "crafted": target,
-            "steps": completed,
-            "inventory_refreshed": True,
-            "message": f"已按材料炼造{target}颗魔丸",
-        }
+            before_signature = tuple(sorted(
+                (name, item.get("count") if isinstance(item, dict) else item)
+                for name, item in self._inventory.items()
+            ))
+            batch_target = plan[6]
+            for recipe_id in range(1, 7):
+                remaining = plan.get(recipe_id, 0)
+                while remaining > 0:
+                    batch = min(remaining, self.CRAFT_MAX_BATCH[recipe_id])
+                    response = self.__request_action(
+                        cookie, "craft_item", {"recipe_id": recipe_id, "quantity": batch}
+                    )
+                    if response.get("cancelled"):
+                        return {"success": False, "cancelled": True, "message": response["message"],
+                                "crafted": total_crafted, "steps": completed}
+                    if not response.get("success"):
+                        refreshed = self.__fetch_inventory(cookie)
+                        if refreshed is not None:
+                            self._inventory = refreshed
+                        self._stats["craft_uncertain"] = True
+                        return {
+                            "success": False,
+                            "auth_failed": response.get("auth_failed", False),
+                            "timeout": response.get("timeout", False),
+                            "message": f"{self.CRAFT_RECIPES[recipe_id]['name']}炼造失败，已停止后续步骤：{response.get('message', '结果未知')}",
+                            "crafted": total_crafted,
+                            "steps": completed,
+                            "inventory_refreshed": refreshed is not None,
+                        }
+                    completed[recipe_id] = completed.get(recipe_id, 0) + batch
+                    remaining -= batch
+                    refreshed = self.__fetch_inventory(cookie)
+                    if refreshed is None:
+                        self._stats["craft_uncertain"] = True
+                        return {
+                            "success": False,
+                            "message": f"{self.CRAFT_RECIPES[recipe_id]['name']}已提交，但库存复核失败，停止后续步骤",
+                            "crafted": total_crafted,
+                            "steps": completed,
+                            "inventory_refreshed": False,
+                        }
+                    self._inventory = refreshed
+
+            after_signature = tuple(sorted(
+                (name, item.get("count") if isinstance(item, dict) else item)
+                for name, item in self._inventory.items()
+            ))
+            if after_signature == before_signature:
+                self._stats["craft_uncertain"] = True
+                return {"success": False, "message": "炼造回执成功但库存没有变化，停止后续步骤",
+                        "crafted": total_crafted, "steps": completed, "inventory_refreshed": True}
+            total_crafted += batch_target
+            if not max_mode:
+                self._stats.pop("craft_uncertain", None)
+                return {"success": True, "skipped": False, "crafted": total_crafted,
+                        "steps": completed, "inventory_refreshed": True,
+                        "message": f"已按设置炼造{total_crafted}颗魔丸"}
 
     def __fetch_inventory(self, cookie: str) -> Optional[Dict[str, Any]]:
         """从库存 DOM 解析数据，避免正则匹配嵌套 div 时截断内容。"""
@@ -1168,6 +1282,8 @@ class SiQiCleanBeach(_PluginBase):
                 "enabled": self._enabled,
                 "auto_brick": self._auto_brick,
                 "auto_craft": self._auto_craft,
+                "craft_quantity": self._craft_quantity,
+                "craft_until_exhausted": self._craft_until_exhausted,
                 "brick_cron": self._brick_cron,
                 "brick_retry_limit": self._brick_retry_limit,
                 "cookie": self._cookie,

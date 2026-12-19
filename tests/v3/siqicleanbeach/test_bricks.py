@@ -290,6 +290,8 @@ def test_magic_craft_plan_builds_all_intermediate_materials(plugin):
 
 
 def test_magic_craft_posts_recipe_chain_and_rechecks_inventory(plugin, monkeypatch):
+    plugin._craft_quantity = 1
+    plugin._craft_until_exhausted = False
     plugin._inventory = craft_inventory(砖块=100, 木材=4, 塑料袋=8, 瓶子=4, 螺丝=4,
                                         旧电池=2, 破铜片=2)
     post = posts(monkeypatch, *[response(dict(success=True)) for _ in range(7)])
@@ -311,6 +313,8 @@ def test_magic_craft_posts_recipe_chain_and_rechecks_inventory(plugin, monkeypat
 
 
 def test_magic_craft_timeout_stops_and_reconciles(plugin, monkeypatch):
+    plugin._craft_quantity = 1
+    plugin._craft_until_exhausted = False
     plugin._inventory = craft_inventory(砖块=100, 魔丸胚胎=2)
     post = posts(monkeypatch, requests.Timeout())
     refreshed = craft_inventory(砖块=90, 魔丸胚胎=2, 魔丸=1)
@@ -319,6 +323,23 @@ def test_magic_craft_timeout_stops_and_reconciles(plugin, monkeypatch):
     assert not result["success"] and result["inventory_refreshed"]
     assert "craft_uncertain" in plugin._stats
     assert post.call_count == 1
+
+
+def test_magic_craft_until_exhausted_repeats_configured_batches(plugin, monkeypatch):
+    plugin._craft_quantity = 2
+    plugin._craft_until_exhausted = True
+    plugin._inventory = craft_inventory(砖块=40, 魔丸胚胎=8)
+    post = posts(monkeypatch, response(dict(success=True)), response(dict(success=True)))
+    after_first = craft_inventory(砖块=30, 魔丸胚胎=4, 魔丸=2)
+    after_second = craft_inventory(砖块=10, 魔丸=4)
+    plugin._SiQiCleanBeach__fetch_inventory = Mock(side_effect=[after_first, after_second])
+    result = plugin._SiQiCleanBeach__craft_magic_pills(plugin._cookie)
+    assert result["success"] and result["crafted"] == 4
+    assert [call.kwargs["data"] for call in post.call_args_list] == [
+        {"action": "craft_item", "recipe_id": 6, "quantity": 2},
+        {"action": "craft_item", "recipe_id": 6, "quantity": 2},
+    ]
+    assert "材料不足" in result["message"]
 
 
 def test_auto_craft_runs_for_manual_task_only(plugin, monkeypatch):
@@ -343,7 +364,7 @@ def test_vue_contract_returns_cached_data_and_private_settings_separately(plugin
     monkeypatch.setattr(requests, "post", Mock(side_effect=AssertionError("No site writes")))
     plugin._stats.update(brick_uncertain_reset="server-day", daily_bricks=12)
     plugin._inventory = {"砖块": {"count": 23}}
-    assert plugin.get_render_mode() == ("vue", "dist/assets-v2.6.0")
+    assert plugin.get_render_mode() == ("vue", "dist/assets-v2.6.1")
     assert plugin.get_page() == []
     form, config = plugin.get_form()
     assert form is None and config == plugin.get_config_api()
@@ -355,16 +376,22 @@ def test_vue_contract_returns_cached_data_and_private_settings_separately(plugin
     assert "secret-cookie" not in json.dumps(result)
     assert result["display"]["timezone"] == "Asia/Shanghai"
     assert result["display"]["running"] is False
+    assert result["display"]["craft_until_exhausted"] is False
 
 
 def test_config_save_preserves_current_cache_and_rearms_scheduler(plugin):
     plugin._stats.update(brick_uncertain_reset="server-day", brick_retry_policy=1,
                          brick_retry_count=1, due_schedule_version=1)
     plugin._inventory = {"砖块": {"count": 44}}
-    result = plugin.save_config_api({"notify": False, "brick_cron": " 0 10,16 * * * "})
+    result = plugin.save_config_api({"notify": False, "brick_cron": " 0 10,16 * * * ",
+                                     "auto_craft": True, "craft_quantity": 7,
+                                     "craft_until_exhausted": True})
     assert result["success"] and result["config"]["brick_cron"] == "0 10,16 * * *"
     assert result["config"]["enabled"] is True and result["config"]["auto_brick"] is True
     assert result["config"]["notify"] is False
+    assert result["config"]["auto_craft"] is True
+    assert result["config"]["craft_quantity"] == 7
+    assert result["config"]["craft_until_exhausted"] is True
     saved = plugin.update_config.call_args.args[0]
     assert saved["stats"]["brick_uncertain_reset"] == "server-day"
     assert saved["inventory"] == {"砖块": {"count": 44}}

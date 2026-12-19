@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-054b33c3.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-c4c0bc37.js';
 
-const style_css_vue_type_style_index_0_src_6157b569_scoped_6157b569_lang = '';
+const style_css_vue_type_style_index_0_src_fda3701e_scoped_fda3701e_lang = '';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,normalizeStyle:_normalizeStyle} = await importShared('vue');
 
@@ -72,6 +72,7 @@ const data = ref({ stats: {}, inventory: {}, display: {} });
 const loading = ref(false);
 const loaded = ref(false);
 const starting = ref(false);
+const craftStarting = ref(false);
 const message = ref('');
 const messageType = ref('info');
 const tab = ref('inventory');
@@ -135,6 +136,21 @@ async function runOnce() {
     messageType.value = 'warning';
   } finally {
     starting.value = false;
+    await refresh();
+  }
+}
+async function runCraft() {
+  if (craftStarting.value || view.value.running || !loaded.value || !view.value.auto_craft) return
+  craftStarting.value = true;
+  try {
+    const result = await apiPost('/craft');
+    message.value = result?.message || '炼造任务已提交，请刷新查看结果';
+    messageType.value = result?.success ? 'info' : 'warning';
+  } catch {
+    message.value = '炼造请求未能确认，请刷新核对任务状态。';
+    messageType.value = 'warning';
+  } finally {
+    craftStarting.value = false;
     await refresh();
   }
 }
@@ -368,7 +384,7 @@ return (_ctx, _cache) => {
               color: "#8e44ad",
               size: "20"
             }),
-            _cache[15] || (_cache[15] = _createElementVNode("h4", null, "自动炼造魔丸", -1)),
+            _cache[16] || (_cache[16] = _createElementVNode("h4", null, "自动炼造魔丸", -1)),
             _createVNode(_component_v_chip, {
               size: "x-small",
               variant: "tonal",
@@ -378,12 +394,26 @@ return (_ctx, _cache) => {
                 _createTextVNode(_toDisplayString(view.value.auto_craft ? '手动触发' : '未开启'), 1)
               ]),
               _: 1
-            }, 8, ["color"])
+            }, 8, ["color"]),
+            _createVNode(_component_v_btn, {
+              color: "#8e44ad",
+              variant: "tonal",
+              size: "x-small",
+              loading: craftStarting.value,
+              disabled: !loaded.value || craftStarting.value || view.value.running || !view.value.auto_craft,
+              "prepend-icon": "mdi-flask-outline",
+              onClick: runCraft
+            }, {
+              default: _withCtx(() => [...(_cache[15] || (_cache[15] = [
+                _createTextVNode("运行炼造", -1)
+              ]))]),
+              _: 1
+            }, 8, ["loading", "disabled"])
           ]),
           _createElementVNode("p", _hoisted_21, _toDisplayString(view.value.craft_result || '今日未执行炼造'), 1),
           _createElementVNode("div", _hoisted_22, [
-            _cache[16] || (_cache[16] = _createElementVNode("span", null, "触发方式", -1)),
-            _createElementVNode("strong", null, _toDisplayString(view.value.auto_craft ? '保存后运行 / 手动运行' : '—'), 1)
+            _cache[17] || (_cache[17] = _createElementVNode("span", null, "炼造设置", -1)),
+            _createElementVNode("strong", null, _toDisplayString(view.value.auto_craft ? `${view.value.craft_quantity || 25}颗/批${view.value.craft_until_exhausted ? '，持续到材料不足' : ''}` : '—'), 1)
           ])
         ])
       ])
@@ -404,7 +434,7 @@ return (_ctx, _cache) => {
                 size: "18",
                 class: "mr-2"
               }),
-              _cache[17] || (_cache[17] = _createTextVNode("物品库存", -1))
+              _cache[18] || (_cache[18] = _createTextVNode("物品库存", -1))
             ]),
             _: 1
           }),
@@ -415,7 +445,7 @@ return (_ctx, _cache) => {
                 size: "18",
                 class: "mr-2"
               }),
-              _cache[18] || (_cache[18] = _createTextVNode("执行记录", -1))
+              _cache[19] || (_cache[19] = _createTextVNode("执行记录", -1))
             ]),
             _: 1
           })
@@ -456,7 +486,7 @@ return (_ctx, _cache) => {
               hover: ""
             }, {
               default: _withCtx(() => [
-                _cache[19] || (_cache[19] = _createElementVNode("thead", null, [
+                _cache[20] || (_cache[20] = _createElementVNode("thead", null, [
                   _createElementVNode("tr", null, [
                     _createElementVNode("th", null, "执行时间"),
                     _createElementVNode("th", null, "清理 / 搬砖"),
@@ -496,13 +526,13 @@ return (_ctx, _cache) => {
     ]),
     _createElementVNode("footer", _hoisted_31, [
       _createElementVNode("span", null, _toDisplayString(view.value.running ? '任务运行中，结果将自动更新' : '等待期间不访问站点'), 1),
-      _createElementVNode("span", null, "v" + _toDisplayString(view.value.version || '2.6.0') + " · xchenya", 1)
+      _createElementVNode("span", null, "v" + _toDisplayString(view.value.version || '2.6.1') + " · xchenya", 1)
     ])
   ]))
 }
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-6157b569"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-fda3701e"]]);
 
 export { Page as default };
