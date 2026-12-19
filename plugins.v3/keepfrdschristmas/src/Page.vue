@@ -5,7 +5,6 @@ import SchemaNode from './SchemaNode.vue'
 const props = defineProps({
   api: { type: Object, required: true },
   pluginId: { type: String, required: true },
-  show_switch: { type: Boolean, default: true },
 })
 const emit = defineEmits(['switch'])
 const page = ref([])
@@ -129,19 +128,6 @@ onMounted(loadPage)
       <VBtn variant="text" @click="loadPage">重试</VBtn>
     </VAlert>
     <SchemaNode v-for="(node, index) in page" :key="index" :node="node" :busy="running || likeBusy" @action="handleAction" />
-    <div v-if="show_switch" class="frds-settings-entry">
-      <VBtn
-        icon="mdi-cog-outline"
-        color="primary"
-        variant="tonal"
-        class="frds-settings-button"
-        size="40"
-        rounded="lg"
-        aria-label="打开插件设置"
-        title="打开插件设置"
-        @click="emit('switch', 'config')"
-      />
-    </div>
   </div>
 
   <VDialog v-model="opened" max-width="560" scrollable :aria-label="`12 月 ${day} 日礼盒`">
