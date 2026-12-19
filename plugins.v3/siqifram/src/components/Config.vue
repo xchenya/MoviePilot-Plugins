@@ -6,7 +6,7 @@
           <v-icon icon="mdi-cog-outline" size="24" />
         </div>
         <div>
-          <div class="siqi-topbar__title">思齐农场 · 配置 · v2.2.3</div>
+          <div class="siqi-topbar__title">思齐农场 · 配置 · v2.2.4</div>
           <div class="siqi-topbar__sub">管理定时任务、自动化策略与站点 Cookie</div>
         </div>
       </div>
@@ -16,7 +16,7 @@
             <v-icon icon="mdi-view-dashboard" size="18" class="mr-sm-1" />
             <span class="d-none d-sm-inline">状态页</span>
           </v-btn>
-          <v-btn color="success" size="small" min-width="40" class="px-0 px-sm-3" @click="saveConfig" :loading="saving" :disabled="!configLoaded || seedLoading">
+          <v-btn color="success" size="small" min-width="40" class="px-0 px-sm-3" @click="saveConfig" :loading="saving" :disabled="!configLoaded">
             <v-icon icon="mdi-content-save" size="18" class="mr-sm-1" />
             <span class="d-none d-sm-inline">保存</span>
           </v-btn>
@@ -131,7 +131,7 @@
         </div>
         <div class="siqi-field-hint">默认种子用于自动补种空地；下拉列表来自站点种子商店，建议选择已解锁种子。</div>
         <div class="d-flex align-center flex-wrap ga-2">
-          <span class="text-caption text-medium-emphasis" role="status" aria-live="polite">{{ seedLoading ? '种子数据读取中…' : seedOptions.length ? (seedCached ? '已显示缓存种子列表，解锁状态变化后可刷新。' : '已读取最新种子列表。') : '暂无种子列表。' }}</span>
+          <span class="text-caption text-medium-emphasis" role="status" aria-live="polite">{{ seedLoading ? '种子数据读取中…' : seedOptions.length ? (seedCached ? '已显示缓存种子列表，解锁状态变化后可刷新。' : '已读取最新种子列表。') : '未读取种子列表，点击刷新后加载。' }}</span>
           <v-btn size="small" variant="text" @click="loadSeeds(true)" :loading="seedLoading" :disabled="seedLoading || saving">刷新种子列表</v-btn>
         </div>
         <div v-if="seedError" class="d-flex align-center ga-2" role="alert">
@@ -282,7 +282,6 @@ async function loadSeeds(refresh = false) {
 
 async function saveConfig() {
   if (!configLoaded.value) return show('配置尚未加载成功，请关闭后重新打开', 'error')
-  if (seedLoading.value) return show('种子数据读取中，请稍后保存配置', 'info')
   const delay = Number(config.harvest_delay_minutes)
   config.harvest_delay_minutes = Number.isFinite(delay) ? Math.min(30, Math.max(0, Math.trunc(delay))) : 2
   saving.value = true
@@ -292,7 +291,8 @@ async function saveConfig() {
       emit('config-updated', res.config)
       if (loadedCookie !== (res.config.cookie || '')) {
         seedOptions.value = []
-        await loadSeeds()
+        seedCached.value = false
+        seedError.value = 'Cookie 已更改，请手动刷新种子列表'
       }
       loadedCookie = res.config.cookie || ''
     }
@@ -347,7 +347,6 @@ async function saveStealConfig(runOnce = false) {
 
 onMounted(() => {
   loadConfig()
-  loadSeeds()
   loadStealConfig()
 })
 </script>

@@ -155,13 +155,13 @@ def test_task_notification_and_shared_cache_use_the_resolved_account(plugin, mon
 
 def test_market_and_api_contract(plugin, module):
     entry = json.loads((ROOT / "package.v3.json").read_text(encoding="utf-8"))["SiqiFram"]
-    assert plugin.plugin_version == entry["version"] == "2.2.3"
+    assert plugin.plugin_version == entry["version"] == "2.2.4"
     assert entry["system_version"] == ">=3.0.0"
     assert entry["release"] is True  # Federation packaging requirement.
     assert plugin.plugin_author == "xchenya" and plugin.author_url == "https://github.com/xchenya"
     assert "KoWming/MoviePilot-Plugins" in (PLUGIN / "README.md").read_text(encoding="utf-8")
     assert "GNU GENERAL PUBLIC LICENSE" in (PLUGIN / "LICENSE").read_text(encoding="utf-8")
-    assert plugin.get_render_mode() == ("vue", "dist/assets-v2.2.3")
+    assert plugin.get_render_mode() == ("vue", "dist/assets-v2.2.4")
     assert (PLUGIN / plugin.get_render_mode()[1] / "remoteEntry.js").is_file()
     routes = plugin.get_api()
     assert len(routes) == 28
@@ -368,7 +368,7 @@ def test_shared_farm_snapshot_takes_precedence_over_legacy_seed_catalog(plugin):
 
 
 @pytest.mark.parametrize("kind, message", [
-    ("read", "数据读取中"), ("farm", "农场任务执行中"), ("config", "配置保存中"),
+    ("read", "数据读取中"), ("farm", "农场任务执行中"),
 ])
 def test_busy_reason_matches_active_operation_and_cached_seeds_never_wait(plugin, kind, message):
     plugin.init_plugin({"enabled": True, "auto_harvest": False, "auto_plant": False, "notify": False})
@@ -382,13 +382,10 @@ def test_busy_reason_matches_active_operation_and_cached_seeds_never_wait(plugin
         return {"success": True, "seeds": [{"id": 120}]}
 
     plugin.get_farm_data = Mock(side_effect=blocked)
-    if kind == "config":
-        plugin.update_config = Mock(side_effect=blocked)
     routes = plugin.get_api()
     seed_route = next(r["endpoint"] for r in routes if r["path"] == "/seeds")
     save_route = next(r["endpoint"] for r in routes if r["path"] == "/config" and r["methods"] == ["POST"])
-    run = {"read": lambda: seed_route(refresh=True), "farm": plugin._farm_task,
-           "config": lambda: save_route({"notify": False})}[kind]
+    run = {"read": lambda: seed_route(refresh=True), "farm": plugin._farm_task}[kind]
     worker = threading.Thread(target=run)
     worker.start()
     try:
@@ -396,7 +393,7 @@ def test_busy_reason_matches_active_operation_and_cached_seeds_never_wait(plugin
         assert seed_route()["cached"] is True
         assert next(r["endpoint"] for r in routes if r["path"] == "/data")()["success"] is False
         assert seed_route(refresh=True) == {"success": False, "message": message + "，请稍后重试"}
-        assert save_route({})["message"] == message + "，请稍后重试"
+        assert save_route({})["success"] is True
     finally:
         release.set()
         worker.join(5)
@@ -404,6 +401,60 @@ def test_busy_reason_matches_active_operation_and_cached_seeds_never_wait(plugin
     assert plugin._run_activity == ""
     requests.get.assert_not_called()
     requests.post.assert_not_called()
+
+
+def test_config_save_is_not_blocked_by_an_active_site_read(plugin):
+    plugin.init_plugin({"enabled": True, "auto_harvest": False, "auto_plant": False, "notify": True})
+    entered, release = threading.Event(), threading.Event()
+
+    def blocked(*args):
+        entered.set()
+        assert release.wait(5)
+        return {"success": True, "seeds": [{"id": 120}]}
+
+    plugin.get_farm_data = Mock(side_effect=blocked)
+    routes = plugin.get_api()
+    seed_route = next(r["endpoint"] for r in routes if r["path"] == "/seeds")
+    save_route = next(r["endpoint"] for r in routes if r["path"] == "/config" and r["methods"] == ["POST"])
+    worker = threading.Thread(target=lambda: seed_route(refresh=True))
+    worker.start()
+    try:
+        assert entered.wait(2)
+        saved = save_route({"notify": False})
+        assert saved["success"] is True
+        assert saved["config"]["notify"] is False
+        assert plugin.config["notify"] is False
+    finally:
+        release.set()
+        worker.join(5)
+    assert not worker.is_alive()
+
+
+def test_steal_config_save_is_not_blocked_by_an_active_site_read(plugin):
+    plugin.init_plugin({"enabled": True, "auto_harvest": False, "auto_plant": False})
+    entered, release = threading.Event(), threading.Event()
+
+    def blocked(*args):
+        entered.set()
+        assert release.wait(5)
+        return {"success": True, "seeds": [{"id": 120}]}
+
+    plugin.get_farm_data = Mock(side_effect=blocked)
+    routes = plugin.get_api()
+    seed_route = next(r["endpoint"] for r in routes if r["path"] == "/seeds")
+    save_route = next(r["endpoint"] for r in routes if r["path"] == "/steal-config" and r["methods"] == ["POST"])
+    worker = threading.Thread(target=lambda: seed_route(refresh=True))
+    worker.start()
+    try:
+        assert entered.wait(2)
+        saved = save_route({"auto_steal": True, "steal_crops": ["玉米"]})
+        assert saved == {"success": True, "message": "偷菜配置已保存",
+                         "config": {"auto_steal": True, "steal_crops": ["玉米"],
+                                    "steal_cron": "*/15 * * * *", "steal_refresh_count": 3}}
+    finally:
+        release.set()
+        worker.join(5)
+    assert not worker.is_alive()
 
 
 def steal_fixture(plugin, monkeypatch):

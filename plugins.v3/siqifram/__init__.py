@@ -9,6 +9,7 @@ import hashlib
 import re
 import requests
 import threading
+from contextlib import nullcontext
 from functools import wraps
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urljoin, urlsplit
@@ -192,7 +193,7 @@ class SiqiFram(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/KoWming/MoviePilot-Plugins/main/icons/siqi.png"
     # 插件版本
-    plugin_version = "2.2.3"
+    plugin_version = "2.2.4"
     # 插件作者
     plugin_author = "xchenya"
     # 作者主页
@@ -285,12 +286,12 @@ class SiqiFram(_PluginBase):
             logger.warning(f"{self.plugin_name}: Cron表达式无效 '{cron_text}'，使用默认值 '{default}' - {e}")
             return default
 
-    def init_plugin(self, config: Optional[dict] = None) -> None:
+    def init_plugin(self, config: Optional[dict] = None, *, acquire_lock: bool = True) -> None:
         """初始化插件配置与运行状态。"""
         config = {**FarmConfig().model_dump(exclude={"ai_available"}), **(config or {})}
         try:
             self.stop_service()
-            with self._run_lock:
+            with (self._run_lock if acquire_lock else nullcontext()):
                 self._stop_event.clear()
                 self._siteoper = SiteOper()
                 self._cron = self._normalize_cron(self._cron)
@@ -472,11 +473,9 @@ class SiqiFram(_PluginBase):
                          "/cookie": CookieResult}.get(path, FarmResult)
             route["response_model"] = model
             route["response_model_exclude_unset"] = True
-            if path not in {"/status", "/cookie", "/seeds", "/data"} and not (path in {"/config", "/steal-config"} and route["methods"] == ["GET"]):
+            if path not in {"/status", "/cookie", "/seeds", "/data", "/config", "/steal-config"}:
                 activity = "农场任务执行中"
-                if path in {"/config", "/steal-config"}:
-                    activity = "配置保存中"
-                elif route["methods"] == ["GET"] or path in {"/refresh", "/visit-farm", "/visit-random"}:
+                if route["methods"] == ["GET"] or path in {"/refresh", "/visit-farm", "/visit-random"}:
                     activity = "数据读取中"
                 route["endpoint"] = self._api_endpoint(route["endpoint"], activity)
         return routes
@@ -518,7 +517,8 @@ class SiqiFram(_PluginBase):
             config.get("harvest_delay_minutes"), 2
         )))
         self.update_config(config)
-        self.init_plugin(config)
+        # 配置只落本地并立即更新运行态，不等待正在进行的站点读取或农场任务。
+        self.init_plugin(config, acquire_lock=False)
         next_harvest_at = self._to_int(self.get_data("next_harvest_at"), 0)
         self._next_run_time = (
             self._build_next_run_time(next_harvest_at)

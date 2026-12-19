@@ -102,6 +102,14 @@ function configHarness(api, initialConfig = {}) {
     )
 }
 
+test('opening configuration only loads local configuration', () => {
+  const source = fs.readFileSync(path.join(plugin, 'src/components/Config.vue'), 'utf8')
+  const mounted = source.split('onMounted(() => {')[1].split('})')[0]
+  assert.match(mounted, /loadConfig\(\)/)
+  assert.match(mounted, /loadStealConfig\(\)/)
+  assert.doesNotMatch(mounted, /loadSeeds\(/)
+})
+
 test('planting seed list keeps all crops and unlock status, separate steal Cron save cannot change planting settings', async () => {
   const posts = []
   const api = {
@@ -347,7 +355,7 @@ test('busy refresh keeps the loaded catalog and distinguishes reading from farmi
   assert.equal(refreshes, 2)
 })
 
-test('refresh cannot be started twice and a saved Cookie change clears the old account list', async () => {
+test('refresh can run independently and configuration saves do not wait for it', async () => {
   let finish
   let requests = 0
   let posts = 0
@@ -370,15 +378,15 @@ test('refresh cannot be started twice and a saved Cookie change clears the old a
   assert.equal(requests, 1)
   assert.equal(state.seedLoading.value, true)
   await state.saveConfig()
-  assert.equal(posts, 0)
+  assert.equal(posts, 1)
   finish({ success: true, seeds: [{ id: 120, name: '樱桃' }] })
   await loading
   state.config.cookie = 'session=changed'
   state.seedOptions.value = [{ value: 'old-account' }]
   await state.saveConfig()
-  assert.equal(requests, 2)
-  assert.equal(posts, 1)
+  assert.equal(requests, 1)
+  assert.equal(posts, 2)
   assert.deepEqual(state.seedOptions.value, [])
-  assert.equal(state.seedError.value, '新账号读取失败')
+  assert.equal(state.seedError.value, 'Cookie 已更改，请手动刷新种子列表')
   assert.equal(state.config.seed_id, '120')
 })

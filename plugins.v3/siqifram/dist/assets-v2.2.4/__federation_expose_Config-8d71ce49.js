@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-054b33c3.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-c4c0bc37.js';
 
-const Config_vue_vue_type_style_index_0_scoped_0c1af875_lang = '';
+const Config_vue_vue_type_style_index_0_scoped_aacb8ce3_lang = '';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,withCtx:_withCtx,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,normalizeClass:_normalizeClass,createElementBlock:_createElementBlock,normalizeProps:_normalizeProps,guardReactiveProps:_guardReactiveProps,withModifiers:_withModifiers} = await importShared('vue');
 
@@ -160,7 +160,6 @@ async function loadSeeds(refresh = false) {
 
 async function saveConfig() {
   if (!configLoaded.value) return show('配置尚未加载成功，请关闭后重新打开', 'error')
-  if (seedLoading.value) return show('种子数据读取中，请稍后保存配置', 'info')
   const delay = Number(config.harvest_delay_minutes);
   config.harvest_delay_minutes = Number.isFinite(delay) ? Math.min(30, Math.max(0, Math.trunc(delay))) : 2;
   saving.value = true;
@@ -170,7 +169,8 @@ async function saveConfig() {
       emit('config-updated', res.config);
       if (loadedCookie !== (res.config.cookie || '')) {
         seedOptions.value = [];
-        await loadSeeds();
+        seedCached.value = false;
+        seedError.value = 'Cookie 已更改，请手动刷新种子列表';
       }
       loadedCookie = res.config.cookie || '';
     }
@@ -225,7 +225,6 @@ async function saveStealConfig(runOnce = false) {
 
 onMounted(() => {
   loadConfig();
-  loadSeeds();
   loadStealConfig();
 });
 
@@ -251,7 +250,7 @@ return (_ctx, _cache) => {
           })
         ]),
         _cache[25] || (_cache[25] = _createElementVNode("div", null, [
-          _createElementVNode("div", { class: "siqi-topbar__title" }, "思齐农场 · 配置 · v2.2.3"),
+          _createElementVNode("div", { class: "siqi-topbar__title" }, "思齐农场 · 配置 · v2.2.4"),
           _createElementVNode("div", { class: "siqi-topbar__sub" }, "管理定时任务、自动化策略与站点 Cookie")
         ], -1))
       ]),
@@ -286,7 +285,7 @@ return (_ctx, _cache) => {
               class: "px-0 px-sm-3",
               onClick: saveConfig,
               loading: saving.value,
-              disabled: !configLoaded.value || seedLoading.value
+              disabled: !configLoaded.value
             }, {
               default: _withCtx(() => [
                 _createVNode(_component_v_icon, {
@@ -642,7 +641,7 @@ return (_ctx, _cache) => {
         ]),
         _cache[43] || (_cache[43] = _createElementVNode("div", { class: "siqi-field-hint" }, "默认种子用于自动补种空地；下拉列表来自站点种子商店，建议选择已解锁种子。", -1)),
         _createElementVNode("div", _hoisted_34, [
-          _createElementVNode("span", _hoisted_35, _toDisplayString(seedLoading.value ? '种子数据读取中…' : seedOptions.value.length ? (seedCached.value ? '已显示缓存种子列表，解锁状态变化后可刷新。' : '已读取最新种子列表。') : '暂无种子列表。'), 1),
+          _createElementVNode("span", _hoisted_35, _toDisplayString(seedLoading.value ? '种子数据读取中…' : seedOptions.value.length ? (seedCached.value ? '已显示缓存种子列表，解锁状态变化后可刷新。' : '已读取最新种子列表。') : '未读取种子列表，点击刷新后加载。'), 1),
           _createVNode(_component_v_btn, {
             size: "small",
             variant: "text",
@@ -801,6 +800,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-0c1af875"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-aacb8ce3"]]);
 
 export { Config as default };
