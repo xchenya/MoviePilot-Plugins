@@ -77,7 +77,7 @@
     "name": "思齐自动收垃圾",
     "description": "自动清理沙滩和每日搬砖，独立定时与结果统计，MP原生主题面板（新界面未经宿主联调）。",
     "labels": "站点,自动化,思齐",
-    "version": "2.5.0",
+    "version": "2.5.1",
     "icon": "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png",
     "author": "xchenya",
     "author_url": "https://github.com/xchenya",
@@ -85,6 +85,7 @@
     "system_version": ">=3.0.0",
     "release": true,
     "history": {
+      "v2.5.1": "修复搬砖写入异常后当天未满50块却等待次日的问题；重新同步服务端状态后按退避策略继续补做，已达上限时不再写入。Mock验证，未经MP宿主及真实站点联调。",
       "v2.5.0": "参考思齐农场适配MP原生Vue界面：紧凑任务面板、库存/历史页签和分组配置，支持深浅主题与手机；作者更新为xchenya，原作者及GPL来源保留在README。保留独立Cron、重试及不确定写入保护；离线验证，未经MP宿主及真实站点联调。",
       "v2.4.0": "新增可选搬砖独立Cron及失败重试次数（默认1次）；保留每日50块上限、认证阻断及不确定写入保护。面板搬砖结果显示当天成功时间和结果，不再被清理等待覆盖；Mock验证，未经宿主联调。",
       "v2.3.0": "自动模式按沙滩两小时、搬砖服务端每日零点独立安排一次性任务，等待期间不访问站点；移除检查间隔及24小时搬砖限制。支持collected_items数量表，正常等待计为完成，未知数量如实标注；Mock验证，未经宿主联调。",

@@ -72,7 +72,7 @@ class SiQiCleanBeach(_PluginBase):
     plugin_name = "思齐自动收垃圾"
     plugin_desc = "自动清理沙滩和可选搬砖，支持站点冷却或固定时间；新调度未经真实联调。"
     plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
-    plugin_version = "2.5.0"
+    plugin_version = "2.5.1"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "siqicleanbeach_"
@@ -420,7 +420,9 @@ class SiQiCleanBeach(_PluginBase):
         regular = self.__next_brick_time(now) if self._brick_cron or not self.__valid_due(reset_at) or reset_at <= now else reset_at + 15
         retries = self.__safe_int(self._stats.get("brick_retry_count"), 0, min_value=0)
         if (not brick.get("success") and not brick.get("auth_failed") and not brick.get("cancelled")
-                and self._stats.get("brick_uncertain_reset") is None and retries < self._brick_retry_limit):
+                and (not self.__valid_brick_state({**brick, "bricks_moved": brick.get("bricks_moved", 0)})
+                     or self.__safe_int(brick.get("daily_bricks"), 0, min_value=0) < 50)
+                and retries < self._brick_retry_limit):
             retry_at = now + (300, 900, 1800, 3600)[min(retries, 3)]
             if regular is not None and retry_at < regular:
                 self._stats["brick_retry_count"] = retries + 1
@@ -833,7 +835,9 @@ class SiQiCleanBeach(_PluginBase):
             return {**result, "success": True, "skipped": True, "message": "已达每日上限，正常跳过"}
         uncertain = self._stats.get("brick_uncertain_reset")
         if uncertain is not None and uncertain == state["last_daily_reset"]:
-            return {**result, "message": "上次写入结果不确定，等待服务端每日重置后再执行"}
+            # 用本轮新同步的服务端状态重新核对不确定写入。只要当天仍未达
+            # 50，就按退避策略继续补做，避免一次网络异常把任务永久卡到次日。
+            logger.warning("上次搬砖写入结果不确定，已重新同步当天数量，继续完成每日目标")
         self._stats.pop("brick_uncertain_reset", None)
         # 最多50次，串行间隔2秒；每次必须有服务端数量进展。
         for attempt in range(50):
@@ -850,8 +854,9 @@ class SiQiCleanBeach(_PluginBase):
                     result.update({k: synced[k] for k in ("daily_bricks", "server_now", "last_daily_reset", "next_brick_reset_ts", "_received_at")})
                 self._stats["brick_uncertain_reset"] = result["last_daily_reset"]
                 return {**result, "auth_failed": synced.get("auth_failed", False),
-                        "message": ("搬砖超时，状态已同步并停止" if synced.get("success") and self.__valid_brick_state(synced, sync=True)
-                                    else "搬砖超时，后续状态同步失败，结果仍不确定") + "；本轮不重试，待服务端每日重置"}
+                        "message": ("搬砖超时，状态已同步；将按重试策略继续"
+                                    if synced.get("success") and self.__valid_brick_state(synced, sync=True)
+                                    else "搬砖超时，后续状态同步失败，结果仍不确定")}
             if response.get("cancelled"):
                 return {**result, "cancelled": True, "message": response["message"]}
             if not response.get("success"):

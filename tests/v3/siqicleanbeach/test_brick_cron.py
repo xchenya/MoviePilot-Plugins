@@ -136,7 +136,7 @@ def test_retry_succeeds_and_returns_to_cron(plugin, monkeypatch):
     assert plugin._stats["brick_due_at"] == stamp(16)
 
 
-def test_write_timeout_is_synchronized_without_scheduling_another_write_retry(plugin, monkeypatch):
+def test_write_timeout_is_synchronized_and_retried_before_next_cron(plugin, monkeypatch):
     monkeypatch.setattr(time, "time", lambda: stamp(10))
     plugin._brick_cron, plugin._schedule_mode = "0 10,16 * * *", "auto"
     plugin._stats.update(beach_due_at=stamp(18), brick_due_at=stamp(10))
@@ -144,8 +144,8 @@ def test_write_timeout_is_synchronized_without_scheduling_another_write_retry(pl
                  response(today_state(stamp(10), 1)))
     monkeypatch.setattr(requests, "get", Mock(return_value=response(text=html())))
     plugin.run_clean_task(scheduled=True)
-    assert post.call_count == 3 and plugin._stats["brick_due_at"] == stamp(16)
-    assert plugin._stats["brick_retry_count"] == 0
+    assert post.call_count == 3 and plugin._stats["brick_due_at"] == stamp(10, 5)
+    assert plugin._stats["brick_retry_count"] == 1
     assert plugin._stats["brick_uncertain_reset"] == "2026-10-16"
     assert "brick_success" not in plugin._stats
 

@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-054b33c3.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-c4c0bc37.js';
 
-const style_css_vue_type_style_index_0_src_33c4a3f6_scoped_33c4a3f6_lang = '';
+const style_css_vue_type_style_index_0_src_633d69cf_scoped_633d69cf_lang = '';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,withCtx:_withCtx,createTextVNode:_createTextVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,normalizeClass:_normalizeClass,normalizeStyle:_normalizeStyle} = await importShared('vue');
 
@@ -360,7 +360,7 @@ return (_ctx, _cache) => {
               max: "10",
               density: "compact",
               variant: "outlined",
-              hint: "默认 1 次，0 关闭；写入结果不确定时不重发",
+              hint: "默认 1 次，0 关闭；异常后先同步状态，未满50再继续",
               "persistent-hint": ""
             }, null, 8, ["modelValue", "disabled"]),
             _cache[18] || (_cache[18] = _createElementVNode("p", { class: "sq-hint" }, "每日上限 50 块，按服务端零点重置。Cron 使用 MoviePilot 时区。", -1))
@@ -397,7 +397,7 @@ return (_ctx, _cache) => {
       ])
     ], 8, _hoisted_6),
     _createElementVNode("footer", _hoisted_21, [
-      _cache[22] || (_cache[22] = _createElementVNode("span", null, "v2.5.0 · xchenya", -1)),
+      _cache[22] || (_cache[22] = _createElementVNode("span", null, "v2.5.1 · xchenya", -1)),
       _createVNode(_component_v_btn, {
         variant: "text",
         size: "small",
@@ -416,6 +416,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-33c4a3f6"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-633d69cf"]]);
 
 export { Config as default };

@@ -139,11 +139,13 @@ def test_due_times_survive_every_save_and_reload(plugin, monkeypatch):
     assert plugin.update_config.call_args.args[0]["stats"]["brick_due_at"] == 4600
 
 
-def test_uncertain_write_protection_still_blocks_in_auto(plugin, monkeypatch):
+def test_uncertain_write_is_reconciled_before_continuing_in_auto(plugin, monkeypatch):
     plugin._schedule_mode = "auto"
     plugin._stats["brick_uncertain_reset"] = "server-day"
-    post = posts(monkeypatch, response(state(1)))
-    assert not move(plugin)["success"] and post.call_count == 1
+    post = posts(monkeypatch, response(state(1)), response(state(50, 49)))
+    result = move(plugin)
+    assert result["bricks_moved"] == 49 and post.call_count == 2
+    assert "brick_uncertain_reset" not in plugin._stats
 
 
 @pytest.mark.parametrize("invalid", [float("nan"), float("inf"), float("-inf"), True, -1, "tomorrow", 10**400])

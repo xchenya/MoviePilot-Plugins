@@ -148,20 +148,42 @@ def test_failed_move_retains_service_daily_and_reset(plugin, monkeypatch):
     assert post.call_count == 2
 
 
-@pytest.mark.parametrize("after", [state(7), state(), dict(success=False, message="同步失败"), dict(success=False, message="未登录")])
-def test_timeout_queries_state_and_never_retries(plugin, monkeypatch, after):
+@pytest.mark.parametrize("after", [state(7), state()])
+def test_timeout_reconciles_state_and_continues_toward_daily_target(plugin, monkeypatch, after):
     post = posts(monkeypatch, response(state()), requests.Timeout(), response(after))
     result = move(plugin)
     assert post.call_count == 3
     assert post.call_args_list[-1].kwargs["data"] == {"action": "sync_game_state"}
     assert result["bricks_moved"] == (7 if after.get("daily_bricks") == 7 else 0)
-    posts(monkeypatch, response(state(7)))
-    assert "等待" in move(plugin)["message"]
-    # Reload retains ambiguous-write protection.
+    # The marker is retained for audit, but a fresh state sync on the next run
+    # must allow the remaining daily bricks to continue.
+    daily = after["daily_bricks"]
+    posts(monkeypatch, response(state(daily)), response(state(50, 50 - daily)))
+    resumed = move(plugin)
+    assert resumed["bricks_moved"] == 50 - daily and resumed["success"]
+    assert "brick_uncertain_reset" not in plugin._stats
+
+
+def test_timeout_marker_is_persisted_for_reconciliation(plugin, monkeypatch):
+    posts(monkeypatch, response(state()), requests.Timeout(), response(dict(success=False, message="同步失败")))
+    result = move(plugin)
+    assert not result["success"] and "brick_uncertain_reset" in plugin._stats
+    # Reload retains the marker until a successful state sync reconciles it.
     plugin._update_stats()
     plugin.init_plugin(plugin.update_config.call_args.args[0])
-    posts(monkeypatch, response(state(7)))
-    assert "等待" in move(plugin)["message"]
+    posts(monkeypatch, response(state(7)), response(state(50, 43)))
+    assert move(plugin)["bricks_moved"] == 43
+
+
+def test_connection_error_reconciles_before_retrying_daily_bricks(plugin, monkeypatch):
+    posts(monkeypatch, response(state(10)), requests.ConnectionError())
+    result = move(plugin)
+    assert not result["success"] and "brick_uncertain_reset" in plugin._stats
+
+    posts(monkeypatch, response(state(10)), response(state(50, 40)))
+    resumed = move(plugin)
+    assert resumed["success"] and resumed["bricks_moved"] == 40
+    assert "brick_uncertain_reset" not in plugin._stats
 
 
 def test_service_reset_unlocks_uncertain_request(plugin, monkeypatch):
@@ -245,7 +267,7 @@ def test_vue_contract_returns_cached_data_and_private_settings_separately(plugin
     monkeypatch.setattr(requests, "post", Mock(side_effect=AssertionError("No site writes")))
     plugin._stats.update(brick_uncertain_reset="server-day", daily_bricks=12)
     plugin._inventory = {"砖块": {"count": 23}}
-    assert plugin.get_render_mode() == ("vue", "dist/assets-v2.5.0")
+    assert plugin.get_render_mode() == ("vue", "dist/assets-v2.5.1")
     assert plugin.get_page() == []
     form, config = plugin.get_form()
     assert form is None and config == plugin.get_config_api()
@@ -406,7 +428,7 @@ def test_partial_progress_remains_visible_after_failure(plugin, monkeypatch):
     assert not result["success"] and result["bricks_moved"] == 10 and result["daily_bricks"] == 10
 
 
-def test_timeout_crossing_reset_waits_for_new_day_reset(plugin, monkeypatch):
+def test_timeout_crossing_reset_preserves_marker_for_next_state_sync(plugin, monkeypatch):
     posts(monkeypatch, response(state(45)), requests.Timeout(), response(state(5, last_daily_reset="next-day")))
     result = move(plugin)
     assert result["bricks_moved"] == 0 and result["daily_bricks"] == 5
