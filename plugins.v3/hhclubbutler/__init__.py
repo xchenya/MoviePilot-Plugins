@@ -206,7 +206,7 @@ class HHClubButler(_PluginBase):
     plugin_name = "憨憨保种区管家"
     plugin_desc = "自动优选添加及换种工具\n保种管理器/Hosts加速"
     plugin_icon = "https://raw.githubusercontent.com/xchenya/MoviePilot-Plugins/main/plugins.v3/hhclubbutler/icon.png"
-    plugin_version = "3.0.13"
+    plugin_version = "3.0.14"
     plugin_author = "六个橙子"
     author_url = "https://github.com/SixOrg"
     plugin_config_prefix = "hhclubbutler_"
@@ -3095,10 +3095,9 @@ buildHead();load(false);resumePendingDelete();
         try:
             site_oper = SiteOper()
             for site in site_oper.list_active():
-                url = site.url or ""
-                domain = site.domain or ""
-                if "hhanclub" in url.lower() or "hhclub" in url.lower() \
-                        or "hhanclub" in domain.lower() or "hhclub" in domain.lower():
+                url = self._normalize_site_url(getattr(site, "url", ""))
+                domain = str(getattr(site, "domain", "") or "").strip()
+                if url or self._is_trusted_site_host(domain):
                     return site
         except Exception as e:
             logger.error(f"读取MP站点配置失败：{HHClubButler._safe_error(e)}")
@@ -3114,11 +3113,16 @@ buildHead();load(false);resumePendingDelete();
         return self._cookie or ""
 
     def _get_site_url(self) -> str:
-        url = self._site_url
+        configured = str(self._site_url or "").strip()
+        url = self._normalize_site_url(configured)
+        if configured and not url:
+            logger.warning("憨憨保种区管家：站点地址不是受信任的 HTTPS 地址，已停止网络请求")
+            return ""
         if not url or url == "https://hhanclub.net":
             site = self._get_mp_site()
-            if site and site.url:
-                url = site.url.rstrip("/")
+            candidate = self._normalize_site_url(getattr(site, "url", "") if site else "")
+            if candidate:
+                url = candidate
         return url
 
     def _update_cfg(self, **kwargs):
@@ -3154,6 +3158,8 @@ buildHead();load(false);resumePendingDelete();
         proxy = settings.PROXY if self._use_proxy else None
         if self._use_proxy and not proxy:
             raise RuntimeError("已开启使用 MP 代理，但 MP 未配置可用代理")
+        if not self._get_site_url():
+            raise RuntimeError("未找到受信任的憨憨站点 HTTPS 地址，已停止发送 Cookie")
         s = requests.Session()
         s.trust_env = False
         if proxy:
@@ -4262,12 +4268,11 @@ document.getElementById('tbl').innerHTML='<table><thead><tr><th>月份</th><th>�
     def _download_response(self, session, url: str):
         from urllib.parse import urljoin, urlsplit
         site = urlsplit(self._get_site_url())
-        allowed = {site.hostname}
-        if site.hostname in {"hhanclub.net", "hhancclub.net"}:
-            allowed.update({"hhanclub.net", "hhancclub.net"})
+        if not self._is_trusted_site_host(site.hostname):
+            raise ValueError("种子下载基准地址不属于受信站点")
         for _ in range(6):
             parsed = urlsplit(url)
-            if (parsed.scheme != "https" or parsed.hostname not in allowed or parsed.username
+            if (parsed.scheme != "https" or not self._is_trusted_site_host(parsed.hostname) or parsed.username
                     or parsed.password or parsed.port not in (None, 443)):
                 raise ValueError("种子下载链接不属于受信站点 HTTPS 地址")
             response = session.get(url, timeout=60, allow_redirects=False)
@@ -4278,6 +4283,27 @@ document.getElementById('tbl').innerHTML='<table><thead><tr><th>月份</th><th>�
                 raise ValueError("种子下载跳转缺少目标")
             url = urljoin(url, location)
         raise ValueError("种子下载跳转次数过多")
+
+    @staticmethod
+    def _is_trusted_site_host(host: str) -> bool:
+        host = str(host or "").strip().rstrip(".").lower()
+        return bool(host) and any(host == root or host.endswith("." + root)
+                                  for root in ("hhanclub.net", "hhancclub.net"))
+
+    @classmethod
+    def _normalize_site_url(cls, value: str) -> str:
+        from urllib.parse import urlsplit
+        raw = str(value or "").strip().rstrip("/")
+        try:
+            parsed = urlsplit(raw)
+            port = parsed.port
+        except (TypeError, ValueError):
+            return ""
+        if (parsed.scheme.lower() != "https" or parsed.username or parsed.password
+                or port not in (None, 443) or parsed.query or parsed.fragment
+                or not cls._is_trusted_site_host(parsed.hostname)):
+            return ""
+        return raw
 
     def _get_downloader_seeds(self, logs: list, only_completed: bool = True,
                              any_tracker: bool = False, torrents: Optional[list] = None) -> Optional[set]:

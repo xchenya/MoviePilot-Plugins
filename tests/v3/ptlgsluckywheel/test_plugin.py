@@ -342,6 +342,13 @@ def test_credentials_origin_and_transport_options(plugin, module):
         plugin._session(plugin._config)
 
 
+def test_enabled_mp_proxy_without_configuration_fails_closed(plugin, module):
+    module.settings.PROXY = None
+    plugin._config["use_proxy"] = True
+    with pytest.raises(module.WheelError, match="未配置可用代理"):
+        plugin._session(plugin._config)
+
+
 def test_success_missing_prizes_still_counts_confirmed_purchase(plugin, module):
     wheel = connect(plugin)
     spin = wheel.spin

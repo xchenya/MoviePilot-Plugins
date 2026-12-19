@@ -88,7 +88,7 @@ class GameGamePTLottery(_PluginBase):
     plugin_name = "GameGamePT 自动抽奖"
     plugin_desc = "GGPT 幸运大转盘定时抽奖，支持魔力保留、结果通知和每日奖品统计。"
     plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
-    plugin_version = "1.0.0"
+    plugin_version = "1.0.1"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "gamegameptlottery_"
@@ -226,7 +226,11 @@ class GameGamePTLottery(_PluginBase):
             session.cookies.set(name, value, domain=DOMAINS[0], path="/")
         session.headers["User-Agent"] = user_agent
         if config["use_proxy"]:
-            session.proxies.update(getattr(settings, "PROXY", None) or {})
+            proxy = getattr(settings, "PROXY", None)
+            if not isinstance(proxy, dict) or not proxy:
+                session.close()
+                raise SiteError("已启用 MP 代理，但 MP 未配置可用代理")
+            session.proxies.update(proxy)
         return session
 
     def run(self, generation, once=False):

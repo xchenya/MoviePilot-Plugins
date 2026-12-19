@@ -446,6 +446,34 @@ def test_automatic_cleanup_does_not_trust_station_name_in_url_path():
     assert obj._clean_stale_downloads([], []) == 0 and not client.calls
 
 
+def test_mp_site_matching_requires_a_trusted_hostname(monkeypatch):
+    bad = NS(url="https://hhanclub.net.evil.example", domain="hhanclub.net.evil.example")
+    good = NS(url="https://tracker.hhanclub.net", domain="tracker.hhanclub.net")
+    scope = Subject._get_mp_site.__globals__
+    monkeypatch.setitem(scope, "SiteOper", lambda: NS(list_active=lambda: [bad, good]))
+    assert Subject()._get_mp_site() is good
+
+
+@pytest.mark.parametrize("url", ["http://hhanclub.net", "https://u:p@hhanclub.net/a",
+                                  "https://hhanclub.net.evil.example/a", "https://hhanclub.net/?next=evil"])
+def test_site_url_rejects_unsafe_configuration(url):
+    obj = Subject()
+    obj._site_url = url
+    obj._get_mp_site = lambda: None
+    assert obj._get_site_url() == ""
+
+
+def test_session_refuses_to_create_cookie_bearing_client_without_trusted_site(monkeypatch):
+    obj = Subject()
+    obj._site_url = ""
+    obj._get_mp_site = lambda: None
+    factory = Mock()
+    monkeypatch.setitem(Subject._session.__globals__, "requests", NS(Session=factory))
+    with pytest.raises(RuntimeError, match="受信任"):
+        obj._session()
+    factory.assert_not_called()
+
+
 @pytest.mark.parametrize("url", ["https://other.example/download.php", "http://hhanclub.net/download.php",
                                 "https://hhanclub.net.evil.example/a", "https://u:p@hhanclub.net/a"])
 def test_off_site_or_unsafe_download_url_never_receives_cookie(url):

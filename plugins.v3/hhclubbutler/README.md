@@ -92,11 +92,15 @@ Hosts 加速功能参考了 [jxxghp/MoviePilot-Plugins](https://github.com/jxxgh
 - 上游仓库未见明确的开源许可证文件。请在进一步公开分发前核实原作者授权；保留原作者署名不等同于获得授权。
 
 
-## V3 迁移状态
+## V3.0.14 - Trusted site URL validation
 
-V3 版本 3.0.13。独立于 V2 代码，使用 V3 市场索引和部分 SDK 出口。**已改用 MoviePilot 资源 Cookie 认证独立页面，仍需实际环境联调。** 此版本标记 `release=false`，暂不建议生产启用换种及删除操作。
+MP site matching now requires an HTTPS URL on the trusted HH domains, without credentials or non-standard ports. Invalid site addresses are rejected before a Cookie-bearing session is created.
 
-现行行为以文末 **V3.0.13** 为准；下方旧版本说明保留历史，不代表恢复旧的 Tracker 强制禁删策略。
+## V3 migration status
+
+V3 版本 3.0.14。独立于 V2 代码，使用 V3 市场索引和部分 SDK 出口。**已改用 MoviePilot 资源 Cookie 认证独立页面，仍需实际环境联调。** 此版本标记 `release=false`，暂不建议生产启用换种及删除操作。
+
+现行行为以文末 **V3.0.14** 为准；下方旧版本说明保留历史，不代表恢复旧的 Tracker 强制禁删策略。
 
 ## V3.0.1 修复说明（需真实宿主验证）
 

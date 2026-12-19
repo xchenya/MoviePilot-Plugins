@@ -1,5 +1,5 @@
-import './__federation_expose_Page-bec74f78.js';
-import './__federation_expose_Config-4f51163e.js';
+import './__federation_expose_Page-df553c23.js';
+import './__federation_expose_Config-cc0b76a1.js';
 
 true&&(function polyfill() {
     const relList = document.createElement('link').relList;

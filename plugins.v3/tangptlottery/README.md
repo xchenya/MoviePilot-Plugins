@@ -64,3 +64,7 @@ MoviePilot V3 插件，对应不可躺（外号“躺平”）的 `https://www.t
 已只读核对当前页面的 `window.qqbotLotteryState`、登录栏、抽奖按钮及前端请求／回执字段。此次开发没有发起真实抽奖，没有消耗账号魔力。回执测试使用按前端字段构造的模拟数据，**尚未完成真实 MP 宿主安装和站点抽奖联调**。
 
 离线测试覆盖不同 HTML 余额布局、凭据优先级、请求头、状态与错误分类，以及余额／费用限制、每日目标、重复执行、持久化失败、超时后不重试、重启恢复、一次性开关、取消／重载、账号变化、统计及通知失败。无额外 Python 依赖，无前端构建产物；`release: false` 表示源码分发，不代表市场禁用。
+
+## 1.1.3 - Proxy failure boundary
+
+When MP proxy mode is enabled without a usable host proxy configuration, the plugin stops explicitly instead of silently changing to a direct connection.

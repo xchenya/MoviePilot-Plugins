@@ -112,6 +112,12 @@ def test_credentials_fixed_host_and_session_settings(module, plugin):
         plugin._session({"use_proxy": False})
 
 
+def test_enabled_mp_proxy_without_configuration_fails_closed(module, plugin):
+    module.settings.PROXY = None
+    with pytest.raises(module.LotteryError, match="未配置可用代理"):
+        plugin._session({"use_proxy": True})
+
+
 def test_scheduled_batches_tail_and_daily_idempotence(module, plugin, monkeypatch):
     plugin.init_plugin({"enabled": True, "daily_target": 12, "interval": 5})
     site = connect(plugin, FakeSession(), monkeypatch)

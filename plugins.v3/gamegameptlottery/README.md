@@ -15,3 +15,7 @@ MoviePilot V3 插件。支持定时抽奖、保存后手动运行、余额保留
 每次收到成功回执就记录奖品。实际消耗取自个人记录中能与该抽奖对应的条目，包含零消耗。断线、超时或回执异常会暂停后续抽奖，并保留原请求供核对。在站点检查个人记录后，用同一个账号勾选「核对后解除暂停」并保存。原请求仍占用当日目标。
 
 定时、手动运行和奖品统计参考了 [JinxJie 的包子幸运大转盘](https://github.com/JinxJie/MoviePilot-Plugins/tree/main/plugins.v3/baozilottery)。
+
+## 1.0.1 - Proxy failure boundary
+
+When MP proxy mode is enabled without a usable host proxy configuration, the plugin stops explicitly instead of silently changing to a direct connection.

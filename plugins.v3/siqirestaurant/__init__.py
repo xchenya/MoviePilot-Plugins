@@ -2,6 +2,7 @@
 """思齐餐厅：V3 原生面板、服务器端厨房状态和受限的站点操作。"""
 import copy
 import hashlib
+import json
 import math
 import random
 import re
@@ -88,7 +89,7 @@ class SiqiRestaurant(_PluginBase):
     plugin_name = "思齐餐厅"
     plugin_desc = "思齐餐厅后台自动经营：每日开业、并行烹饪、及时上菜、限额补货及原生管理面板。"
     plugin_icon = "https://si-qi.xyz/favicon.ico"
-    plugin_version = "1.4.1"
+    plugin_version = "1.4.2"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "siqirestaurant_"
@@ -325,6 +326,9 @@ class SiqiRestaurant(_PluginBase):
 
     def _request(self, action, payload=None, read=False):
         cookie, ua = self._credentials()
+        proxy = getattr(settings, "PROXY", None) if self._config.get("use_proxy") else None
+        if self._config.get("use_proxy") and (not isinstance(proxy, dict) or not proxy):
+            raise RestaurantReadError("已启用 MP 代理，但 MP 未配置可用代理")
         label = {"fetch": "读取餐厅状态", "inspect_restaurant_target": "查询下馆子目标",
                  "list_visitable_restaurants": "读取随机餐馆",
                  "purchase_ingredient": "购买食材", "start_session": "开始营业",
@@ -341,7 +345,7 @@ class SiqiRestaurant(_PluginBase):
         headers = {"Cookie": cookie, "User-Agent": ua, "Referer": "https://si-qi.xyz/siqi_restaurant.php",
                    "Accept": "application/json", "Origin": "https://si-qi.xyz"}
         options = dict(headers=headers, timeout=timeout, allow_redirects=False,
-                       proxies=settings.PROXY if self._config.get("use_proxy") else None)
+                       proxies=proxy)
         try:
             if action == "fetch":
                 response = requests.get("https://si-qi.xyz/siqi_restaurant.php",
@@ -482,6 +486,12 @@ class SiqiRestaurant(_PluginBase):
             raise RestaurantError(f"{name}须在 {minimum}–{maximum} 之间")
         return result
 
+    @staticmethod
+    def _request_fingerprint(action, args):
+        payload = json.dumps({"action": action, "args": args or {}}, sort_keys=True,
+                             ensure_ascii=False, separators=(",", ":"), default=str)
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
     def _stove(self, value):
         index = self._int(value, "灶台编号", maximum=50)
         stove = next((s for s in self._runtime["kitchen"] if s["index"] == index), None)
@@ -553,7 +563,8 @@ class SiqiRestaurant(_PluginBase):
                                     "before": copy.deepcopy({k: self._snapshot.get(k, {}) for k in
                                                              ("state", "inventory", "user", "visits")}),
                                     "seat": (customer or {}).get("seat"),
-                                    "request_id": self._runtime.get("active_request_id")}
+                                    "request_id": self._runtime.get("active_request_id"),
+                                    "fingerprint": self._runtime.get("active_request_fingerprint")}
         self._save()  # 先记录请求意图；进程中断后也禁止盲目重放。
         try:
             response = self._request(action, payload)
@@ -576,7 +587,8 @@ class SiqiRestaurant(_PluginBase):
         request_id = self._runtime.get("active_request_id")
         if request_id:
             self._runtime.setdefault("receipts", {})[request_id] = {
-                "success": response["success"], "message": message}
+                "success": response["success"], "message": message,
+                "fingerprint": self._runtime.get("active_request_fingerprint")}
         self._save()
         return self._result(response["success"], message,
                             requires_confirmation=bool(response.get("requires_confirmation")))
@@ -638,7 +650,8 @@ class SiqiRestaurant(_PluginBase):
                     self._runtime["cleaning"][str(pending["seat"])] = time.time() + 10
                 if pending.get("request_id"):
                     self._runtime.setdefault("receipts", {})[pending["request_id"]] = {
-                        "success": True, "message": "已从站点状态确认成功；原请求未重发"}
+                        "success": True, "message": "已从站点状态确认成功；原请求未重发",
+                        "fingerprint": pending.get("fingerprint")}
                 self._runtime[slot] = None
                 self._runtime.pop("active_request_id", None)
                 self._event("reconcile", f"{action} 已读回确认成功，恢复经营；原请求未重发", True)
@@ -752,16 +765,22 @@ class SiqiRestaurant(_PluginBase):
         request_id = str(payload.get("request_id") or "")
         if not 8 <= len(request_id) <= 80:
             raise RestaurantError("缺少有效请求编号，请刷新插件页面")
+        fingerprint = self._request_fingerprint(action, args)
         receipts = self._runtime.setdefault("receipts", {})
         if request_id in receipts:
             old = receipts[request_id]
+            if old.get("fingerprint") != fingerprint:
+                raise RestaurantError("请求编号已用于其他操作，请使用新的请求编号")
             return self._result(old["success"], "重复请求未再次执行：" + old["message"])
         self._runtime["active_request_id"] = request_id
+        self._runtime["active_request_fingerprint"] = fingerprint
         try:
             result = self._dispatch(action, args)
         finally:
             self._runtime.pop("active_request_id", None)
-        receipts[request_id] = {"success": result["success"], "message": result["message"]}
+            self._runtime.pop("active_request_fingerprint", None)
+        receipts[request_id] = {"success": result["success"], "message": result["message"],
+                                "fingerprint": fingerprint}
         while len(receipts) > 128:
             del receipts[next(iter(receipts))]
         self._save()
@@ -1246,7 +1265,8 @@ class SiqiRestaurant(_PluginBase):
             self._runtime.pop("active_request_id", None)
             if pending.get("request_id"):
                 self._runtime.setdefault("receipts", {})[pending["request_id"]] = {
-                    "success": False, "message": "不确定请求已核对，不得重放"}
+                    "success": False, "message": "不确定请求已核对，不得重放",
+                    "fingerprint": pending.get("fingerprint")}
             self._event("resolve", "用户核对后解除锁定；原请求未重发", True)
             self._next_auto = 0
             self._save()

@@ -81,7 +81,12 @@ def plugin(module):
 
 
 def action(p, name, **args):
-    return p.api_action({"action": name, "args": args, "request_id": f"request-{time.time_ns()}"})
+    action.counter += 1
+    return p.api_action({"action": name, "args": args,
+                         "request_id": f"request-{time.time_ns()}-{action.counter}"})
+
+
+action.counter = 0
 
 
 def ready(p, index=1):
@@ -163,6 +168,18 @@ def test_duplicate_purchase_not_replayed(plugin):
                "request_id": "repeat-purchase-0001"}
     assert plugin.api_action(payload)["success"]
     assert "重复" in plugin.api_action(payload)["message"]
+    assert sum(c.args[0] == "purchase_ingredient" for c in plugin._request.call_args_list) == 1
+
+
+def test_request_id_collision_cannot_replay_a_different_action(plugin):
+    request_id = "same-request-0001"
+    first = {"action": "purchase_ingredient", "args": {"ingredient_key": "egg", "quantity": 1,
+             "max_cost": 12}, "request_id": request_id}
+    second = {"action": "assign_dish", "args": {"station_index": 1, "dish_key": "egg"},
+              "request_id": request_id}
+    assert plugin.api_action(first)["success"]
+    result = plugin.api_action(second)
+    assert not result["success"] and "其他操作" in result["message"]
     assert sum(c.args[0] == "purchase_ingredient" for c in plugin._request.call_args_list) == 1
 
 
@@ -283,6 +300,14 @@ def test_request_multipart_timeout_and_no_redirect(module, monkeypatch):
     module.site.url = "https://evil.example"
     with pytest.raises(module.RestaurantError, match="https://si-qi.xyz"):
         p._credentials()
+
+
+def test_enabled_mp_proxy_without_configuration_fails_closed(module):
+    p = module.SiqiRestaurant()
+    p.init_plugin({"enabled": True, "use_proxy": True})
+    with pytest.raises(module.RestaurantReadError, match="未配置可用代理"):
+        p._request("fetch", read=True)
+    module.requests.get.assert_not_called()
 
 
 def test_simultaneous_duplicate_request_one_write(plugin):

@@ -155,13 +155,13 @@ def test_task_notification_and_shared_cache_use_the_resolved_account(plugin, mon
 
 def test_market_and_api_contract(plugin, module):
     entry = json.loads((ROOT / "package.v3.json").read_text(encoding="utf-8"))["SiqiFram"]
-    assert plugin.plugin_version == entry["version"] == "2.2.4"
+    assert plugin.plugin_version == entry["version"] == "2.2.5"
     assert entry["system_version"] == ">=3.0.0"
     assert entry["release"] is True  # Federation packaging requirement.
     assert plugin.plugin_author == "xchenya" and plugin.author_url == "https://github.com/xchenya"
     assert "KoWming/MoviePilot-Plugins" in (PLUGIN / "README.md").read_text(encoding="utf-8")
     assert "GNU GENERAL PUBLIC LICENSE" in (PLUGIN / "LICENSE").read_text(encoding="utf-8")
-    assert plugin.get_render_mode() == ("vue", "dist/assets-v2.2.4")
+    assert plugin.get_render_mode() == ("vue", "dist/assets-v2.2.5")
     assert (PLUGIN / plugin.get_render_mode()[1] / "remoteEntry.js").is_file()
     routes = plugin.get_api()
     assert len(routes) == 28
@@ -183,6 +183,13 @@ def test_disabled_init_and_cache_do_not_contact_site(plugin):
                                   "steal_paused_until": None}
     requests.get.assert_not_called()
     requests.post.assert_not_called()
+
+
+def test_enabled_mp_proxy_without_configuration_fails_closed(plugin, module):
+    plugin.init_plugin({"enabled": True, "use_proxy": True})
+    module.settings.PROXY = None
+    with pytest.raises(RuntimeError, match="MP proxy"):
+        plugin._get_proxies()
 
 
 def test_reload_resets_config_and_ai_requires_available_tool(plugin, module):
@@ -1373,6 +1380,27 @@ def test_image_proxy_rejects_foreign_origins(plugin, path):
     assert not plugin._stage_image(path)["success"]
     assert plugin._ocr_captcha(path) is None
     requests.get.assert_not_called()
+
+
+@pytest.mark.parametrize("url", [
+    "http://si-qi.xyz",
+    "https://user:pass@si-qi.xyz",
+    "https://si-qi.xyz:8443",
+    "https://si-qi.xyz.evil.example",
+    "https://si-qi.xyz/?redirect=evil.example",
+])
+def test_untrusted_site_url_never_receives_cookie(plugin, url):
+    plugin._cookie = "session=secret"
+    plugin._siteoper = SimpleNamespace(
+        get_by_domain=lambda _: SimpleNamespace(url=url, ua="fixture-UA", cookie="session=secret")
+    )
+    assert plugin._get_site_info() == (None, None)
+    assert plugin._request("fetch") is None
+    requests.get.assert_not_called()
+
+
+def test_site_url_normalization_accepts_trusted_https_subdomain(plugin):
+    assert plugin._normalize_site_url("https://www.si-qi.xyz/") == "https://www.si-qi.xyz"
 
 
 def test_stop_prevents_new_requests_and_parallel_api_is_busy(plugin):

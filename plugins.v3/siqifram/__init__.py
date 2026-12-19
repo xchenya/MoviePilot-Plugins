@@ -193,7 +193,7 @@ class SiqiFram(_PluginBase):
     # 插件图标
     plugin_icon = "https://raw.githubusercontent.com/KoWming/MoviePilot-Plugins/main/icons/siqi.png"
     # 插件版本
-    plugin_version = "2.2.4"
+    plugin_version = "2.2.5"
     # 插件作者
     plugin_author = "xchenya"
     # 作者主页
@@ -604,16 +604,36 @@ class SiqiFram(_PluginBase):
         try:
             if not self._siteoper:
                 return None, None
-            site = self._siteoper.get_by_domain("si-qi.xyz")
-            if not site:
-                site = self._siteoper.get_by_domain("siqi.xyz")
-            if not site:
-                return None, None
-            site_url = str(getattr(site, "url", "") or "").strip().rstrip("/")
-            return site_url or None, getattr(site, "ua", None)
+            for domain in ("si-qi.xyz", "siqi.xyz"):
+                site = self._siteoper.get_by_domain(domain)
+                if not site:
+                    continue
+                site_url = self._normalize_site_url(getattr(site, "url", ""))
+                if site_url:
+                    return site_url, getattr(site, "ua", None)
+                logger.warning(f"{self.plugin_name}: 忽略不受信任的思齐站点地址")
+            return None, None
         except Exception as e:
             logger.warning(f"{self.plugin_name}: 获取站点信息失败: {e}")
             return None, None
+
+    @staticmethod
+    def _normalize_site_url(value: Any) -> Optional[str]:
+        """只允许思齐站点 HTTPS 地址，避免把站点 Cookie 发往伪造主机。"""
+        raw = str(value or "").strip().rstrip("/")
+        try:
+            parsed = urlsplit(raw)
+            port = parsed.port
+        except (TypeError, ValueError):
+            return None
+        host = (parsed.hostname or "").rstrip(".").lower()
+        trusted = any(host == root or host.endswith("." + root)
+                      for root in ("si-qi.xyz", "siqi.xyz"))
+        if (parsed.scheme.lower() != "https" or not trusted or parsed.username
+                or parsed.password or port not in (None, 443)
+                or parsed.query or parsed.fragment):
+            return None
+        return raw
 
     def __get_cookie(self):
         """获取可用 Cookie，优先使用插件配置，其次读取站点管理。"""
@@ -670,9 +690,13 @@ class SiqiFram(_PluginBase):
         return {"success": False, "message": "图片加载失败"}
 
     def _get_proxies(self):
-        """根据配置返回代理设置。"""
-        return settings.PROXY if self._use_proxy else None
-
+        """Return a validated MP proxy mapping when proxy mode is enabled."""
+        if not self._use_proxy:
+            return None
+        proxies = getattr(settings, "PROXY", None)
+        if not isinstance(proxies, dict) or not proxies:
+            raise RuntimeError("MP proxy mode is enabled, but no usable proxy is configured")
+        return proxies
     def _request(self, action: Optional[str] = None, method: str = "GET", data: dict = None, params: dict = None) -> Optional[requests.Response]:
         """请求思齐农场接口，自动附加 Cookie、Referer 与 action 参数。"""
         if self._stop_event.is_set():

@@ -33,7 +33,7 @@ class PtlgsLuckyWheel(_PluginBase):
     plugin_name = "PTLGS 幸运大转盘"
     plugin_desc = "每日定时抽奖、工分保留、原订单重试及奖品汇总通知。"
     plugin_icon = "Moviepilot_A.png"
-    plugin_version = "1.2.0"
+    plugin_version = "1.2.1"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "ptlgsluckywheel_"
@@ -198,7 +198,11 @@ class PtlgsLuckyWheel(_PluginBase):
                                 "Referer": URL, "Origin": "https://ptlgs.org",
                                 "X-Requested-With": "XMLHttpRequest"})
         if config["use_proxy"]:
-            session.proxies.update(getattr(settings, "PROXY", None) or {})
+            proxy = getattr(settings, "PROXY", None)
+            if not isinstance(proxy, dict) or not proxy:
+                session.close()
+                raise WheelError("已启用 MP 代理，但 MP 未配置可用代理")
+            session.proxies.update(proxy)
         return session
 
     def _fetch(self, session):

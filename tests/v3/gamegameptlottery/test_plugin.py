@@ -306,6 +306,15 @@ def test_custom_cookie_stays_out_of_mp_config_and_is_sent_to_fixed_host(environm
     assert not plugin._credentials_path().exists()
 
 
+def test_enabled_mp_proxy_without_configuration_fails_closed(environment):
+    module, _, _ = environment
+    plugin = launch(module, check_once=True, cookie_source="custom", cookie="session=local-fixture",
+                    use_proxy=True)
+    module.settings.PROXY = None
+    assert not execute(plugin)[0]
+    assert "未配置可用代理" in state(module, plugin)["last"]["message"]
+
+
 def test_refuses_a_changed_request_contract_and_multiple_temp_actions(environment):
     module, wheel, _ = environment
     original = wheel.page

@@ -86,7 +86,7 @@ class Session:
 
 @pytest.mark.parametrize("use_proxy", [False, True])
 def test_session_proxy_switch_uses_mp_mapping_only(monkeypatch, use_proxy):
-    obj = configured({"use_proxy": use_proxy})
+    obj = configured({"use_proxy": use_proxy, "site_url": "https://hhanclub.net"})
     obj._get_mp_site = lambda: NS(ua="fixture-agent")
     obj._get_site_cookie = lambda: "fixture=not-a-live-cookie"
     proxies = {"http": "http://fixture-proxy.invalid:8080", "https": "http://fixture-proxy.invalid:8080"}

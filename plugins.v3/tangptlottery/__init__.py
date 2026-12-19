@@ -37,7 +37,7 @@ class TangptLottery(_PluginBase):
     plugin_name = "不可躺自动抽奖"
     plugin_desc = "躺平每日定时抽奖、魔力保留、每日奖品统计与汇总通知。"
     plugin_icon = "Moviepilot_A.png"
-    plugin_version = "1.1.2"
+    plugin_version = "1.1.3"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "tangptlottery_"
@@ -218,7 +218,11 @@ class TangptLottery(_PluginBase):
         session.headers.update({"User-Agent": ua, "Accept-Language": "zh-CN,zh;q=0.9",
                                 "Cache-Control": "no-cache", "Pragma": "no-cache"})
         if config["use_proxy"]:
-            session.proxies.update(getattr(settings, "PROXY", None) or {})
+            proxy = getattr(settings, "PROXY", None)
+            if not isinstance(proxy, dict) or not proxy:
+                session.close()
+                raise LotteryError("已启用 MP 代理，但 MP 未配置可用代理")
+            session.proxies.update(proxy)
         session.credential_source = source_name
         logger.info(f"不可躺抽奖：凭据来源={source_name}；网络={'MP 系统代理' if config['use_proxy'] else '直连'}")
         return session

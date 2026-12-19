@@ -132,7 +132,7 @@ class KeepFrdsChristmas(_PluginBase):
     plugin_name = "FRDS 圣诞礼盒签到"
     plugin_desc = "定时领取圣诞日历礼盒，查看今日奖励和最近领取记录。"
     plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
-    plugin_version = "1.3.2"
+    plugin_version = "1.3.3"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "keepfrdschristmas_"
@@ -461,6 +461,8 @@ class KeepFrdsChristmas(_PluginBase):
         if data.get("credential") != credential:
             data = {"credential": credential, "accounts": data.get("accounts", {})}
         proxies = getattr(settings, "PROXY", None) if self._config["use_proxy"] else None
+        if self._config["use_proxy"] and (not isinstance(proxies, dict) or not proxies):
+            raise SiteError("已启用 MP 代理，但 MP 未配置可用代理")
         try:
             with SiteClient(cookie, user_agent=user_agent, proxies=proxies) as client:
                 result = client.read(now)

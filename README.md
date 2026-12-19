@@ -8,16 +8,16 @@ xchenya 的 [MoviePilot](https://github.com/jxxghp/MoviePilot) 第三方插件�
 
 | 插件 | 目录 | 版本 | 状态 |
 |---|---|---|---|
-| [GameGamePT 自动抽奖](./plugins.v3/gamegameptlottery/README.md) | `plugins.v3/gamegameptlottery` | `1.0.0` | 定时与手动抽奖、余额和费用限制、每日奖品统计 |
-| [FRDS 圣诞礼盒签到](./plugins.v3/keepfrdschristmas/README.md) | `plugins.v3/keepfrdschristmas` | `1.3.2` | 按北京时间签到、本期累计魔力、24 格日历与礼盒详情弹窗 |
-| [天空社区客户端签到](./plugins.v3/hdskycommunitysign/README.md) | `plugins.v3/hdskycommunitysign` | `1.2.0` | 直接登录、只读余额与 Cookie 检测、自定义签到重试及每日统计；已离线验证，待真实联调 |
-| [不可躺自动抽奖](./plugins.v3/tangptlottery/README.md) | `plugins.v3/tangptlottery` | `1.1.2` | 每日目标最高 2000 抽、魔力保护、奖品通知；手动凭据、连接诊断与分区表单；待宿主及站点联调 |
-| [PTLGS 幸运大转盘](./plugins.v3/ptlgsluckywheel/README.md) | `plugins.v3/ptlgsluckywheel` | `1.2.0` | 每日统计、合并通知、重复奖品折算；已离线验证，待宿主联调 |
+| [GameGamePT 自动抽奖](./plugins.v3/gamegameptlottery/README.md) | `plugins.v3/gamegameptlottery` | `1.0.1` | 定时与手动抽奖、余额和费用限制、每日奖品统计 |
+| [FRDS 圣诞礼盒签到](./plugins.v3/keepfrdschristmas/README.md) | `plugins.v3/keepfrdschristmas` | `1.3.3` | 按北京时间签到、本期累计魔力、24 格日历与礼盒详情弹窗 |
+| [天空社区客户端签到](./plugins.v3/hdskycommunitysign/README.md) | `plugins.v3/hdskycommunitysign` | `1.2.1` | 直接登录、只读余额与 Cookie 检测、自定义签到重试及每日统计；已离线验证，待真实联调 |
+| [不可躺自动抽奖](./plugins.v3/tangptlottery/README.md) | `plugins.v3/tangptlottery` | `1.1.3` | 每日目标最高 2000 抽、魔力保护、奖品通知；手动凭据、连接诊断与分区表单；待宿主及站点联调 |
+| [PTLGS 幸运大转盘](./plugins.v3/ptlgsluckywheel/README.md) | `plugins.v3/ptlgsluckywheel` | `1.2.1` | 每日统计、合并通知、重复奖品折算；已离线验证，待宿主联调 |
 | [空论坛掷骰子（拟人）V3](./plugins.v3/hdskydicebetnatural/README.md) | `plugins.v3/hdskydicebetnatural` | `2.5.0` | 配置页 UID/邮箱/验证码直接登录；Token 自动续期；独立观影券核验 |
 | [癫影自动签到](./plugins.v3/dian115sign/README.md) | `plugins.v3/dian115sign` | `2.0.6` | V3 测试版；普通签已实测 |
-| [憨憨保种区管家 V3](./plugins.v3/hhclubbutler/README.md) | `plugins.v3/hhclubbutler` | `3.0.13` | 自定义标签、上传/下载单任务限速及 MP 代理开关；待真实联调 |
-| [思齐自动收垃圾 V3](./plugins.v3/siqicleanbeach/README.md) | `plugins.v3/siqicleanbeach` | `2.0.0` | V3 移植测试版；未进行思齐站点联调 |
-| [思齐农场 V3](./plugins.v3/siqifram/README.md) | `plugins.v3/siqifram` | `2.2.4` | 独立偷菜巡检、配置保存不等待站点读取、可设每轮目标刷新次数；待宿主及站点联调 |
+| [憨憨保种区管家 V3](./plugins.v3/hhclubbutler/README.md) | `plugins.v3/hhclubbutler` | `3.0.14` | 自定义标签、上传/下载单任务限速及 MP 代理开关；待真实联调 |
+| [思齐自动收垃圾 V3](./plugins.v3/siqicleanbeach/README.md) | `plugins.v3/siqicleanbeach` | `2.5.1` | 每日50块搬砖异常后状态同步补做；未进行思齐站点联调 |
+| [思齐农场 V3](./plugins.v3/siqifram/README.md) | `plugins.v3/siqifram` | `2.2.5` | 独立偷菜巡检、配置保存不等待站点读取、可设每轮目标刷新次数；待宿主及站点联调 |
 
 癫影签到为独立重写测试版，要求 **MoviePilot V3**；插件版本 `2.0.6` 不代表支持 MoviePilot V2。已完成真实账号普通签到验证；首次安装仍建议先运行诊断。详见插件说明与[测试说明](./tests/v3/dian115sign/README.md)。
 

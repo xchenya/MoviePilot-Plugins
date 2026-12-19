@@ -387,3 +387,10 @@ class ChristmasPluginTests(unittest.TestCase):
         messages = "\n".join(logs.output)
         self.assertIn("2026-12-02 刷新礼盒状态：今日礼盒已领取", messages)
         self.assertNotIn("fixture-cookie", messages)
+
+    def test_enabled_mp_proxy_without_configuration_fails_closed(self):
+        self.module.settings.PROXY = None
+        self.plugin.init_plugin({"enabled": True, "use_proxy": True})
+        result = self.plugin.refresh()
+        self.assertFalse(result.success)
+        self.assertIn("未配置可用代理", result.message)
