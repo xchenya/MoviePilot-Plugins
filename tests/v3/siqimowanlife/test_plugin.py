@@ -44,9 +44,58 @@ def test_metadata_and_market_entry():
              for target in item.targets if isinstance(target, ast.Name)}
     market = json.loads((ROOT / "package.v3.json").read_text(encoding="utf-8"))
     entry = market["SiQiMowanLife"]
-    assert attrs["plugin_version"] == entry["version"] == "1.0.0"
+    assert attrs["plugin_version"] == entry["version"] == "1.0.1"
     assert entry["release"] is True
     assert entry["system_version"] == ">=3.0.0"
+
+
+def test_default_schedule_and_persist_method_are_correct():
+    text = source()
+    assert 'cron: str = "0 9 * * *"' in text
+    assert 'self._persist()' not in text
+    assert 'self.__persist()' in text
+
+
+def test_reserved_run_honors_max_runs_when_continuous_mode_is_off():
+    cls = isolated("__run_reserved")
+    plugin = cls()
+    plugin._cookie = "c_secure_pass=test"
+    plugin._max_runs = 3
+    plugin._until_pills_exhausted = False
+    plugin._reserve_pills = 0
+    plugin._strategies = ["random"] * 5
+    plugin._stop_event = __import__("threading").Event()
+    plugin._lock = __import__("threading").Lock()
+    plugin._lock.acquire()
+    plugin._SiQiMowanLife__run_one = Mock(return_value={
+        "success": True, "ended": True, "profit": 100, "pills": 10,
+        "events": [], "message": "人生已结算",
+    })
+    plugin._SiQiMowanLife__run_result_log = Mock(return_value="详情")
+    plugin._SiQiMowanLife__batch_message = Mock(return_value="已运行3次人生，累计收益300魔力")
+    finish = Mock()
+    plugin._SiQiMowanLife__finish_run = finish
+    plugin._SiQiMowanLife__run_reserved()
+    assert plugin._SiQiMowanLife__run_one.call_count == 3
+    assert len(finish.call_args.args[1]) == 3
+
+
+def test_finish_run_calls_private_persist_without_duplicate_statistics():
+    cls = isolated("__finish_run", "__safe_int")
+    plugin = cls()
+    plugin._notify = False
+    plugin._stats = {"history": [], "total_runs": 0, "total_profit": 0, "uncertain": False}
+    persist = Mock()
+    plugin._SiQiMowanLife__persist = persist
+    result = plugin._SiQiMowanLife__finish_run(
+        {"status": "completed", "message": "已运行1次人生，累计收益100魔力"},
+        [{"success": True, "profit": 100, "pills": 9, "events": []}],
+    )
+    assert result["data"]["profit"] == 100
+    assert plugin._stats["total_runs"] == 1
+    assert plugin._stats["total_profit"] == 100
+    assert len(plugin._stats["history"]) == 1
+    persist.assert_called_once()
 
 
 def test_cookie_parser_and_resume_payload():

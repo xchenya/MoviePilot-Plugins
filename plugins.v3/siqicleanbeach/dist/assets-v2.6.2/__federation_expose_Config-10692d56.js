@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-054b33c3.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-c4c0bc37.js';
 
-const style_css_vue_type_style_index_0_src_ebedca64_scoped_ebedca64_lang = '';
+const style_css_vue_type_style_index_0_src_185ab6bb_scoped_185ab6bb_lang = '';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,withCtx:_withCtx,createTextVNode:_createTextVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,normalizeClass:_normalizeClass,normalizeStyle:_normalizeStyle} = await importShared('vue');
 
@@ -430,7 +430,7 @@ return (_ctx, _cache) => {
       ])
     ], 8, _hoisted_6),
     _createElementVNode("footer", _hoisted_24, [
-      _cache[24] || (_cache[24] = _createElementVNode("span", null, "v2.6.1 · xchenya", -1)),
+      _cache[24] || (_cache[24] = _createElementVNode("span", null, "v2.6.2 · xchenya", -1)),
       _createVNode(_component_v_btn, {
         variant: "text",
         size: "small",
@@ -449,6 +449,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-ebedca64"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-185ab6bb"]]);
 
 export { Config as default };

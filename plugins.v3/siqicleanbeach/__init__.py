@@ -75,7 +75,7 @@ class SiQiCleanBeach(_PluginBase):
     plugin_name = "思齐自动收垃圾"
     plugin_desc = "自动清理沙滩、每日搬砖和手动触发的魔丸炼造，支持站点冷却或固定时间。"
     plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
-    plugin_version = "2.6.1"
+    plugin_version = "2.6.2"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "siqicleanbeach_"
@@ -554,10 +554,11 @@ class SiQiCleanBeach(_PluginBase):
                             "clean": {"message": "未执行"}, "brick": {"message": "未执行"},
                             "craft": craft, **result["data"]})
             self._stats["history"] = history[-20:]
+            logger.info(f"思齐炼造任务结束：状态={status}，{message}，本次炼造={craft.get('crafted', 0)}，库存刷新={'是' if refreshed else '否'}")
             self.__finish_task(result, notify=True)
             return result
         except Exception as exc:
-            logger.error(f"思齐炼造任务异常：{exc.__class__.__name__}")
+            logger.exception("思齐炼造任务异常")
             result = self.__new_result(status="error", message="炼造任务异常，请检查日志")
             self.__finish_task(result, notify=True)
             return result
@@ -778,7 +779,7 @@ class SiQiCleanBeach(_PluginBase):
                 )
             )
         except Exception as exc:
-            logger.error(f"思齐任务异常：{exc.__class__.__name__}")
+            logger.exception("思齐任务异常")
             status = "error"
             clean["message"] = "任务异常，请检查日志"
         finally:
@@ -834,6 +835,7 @@ class SiQiCleanBeach(_PluginBase):
                     self._auth_blocked = True
                 elif status == "completed" and run_generation == self._schedule_generation:
                     self._auth_blocked = False
+                logger.info(f"思齐任务结束：状态={status}，清理={clean_text}，搬砖={brick_text}，本次搬砖={moved}，今日搬砖={daily if daily is not None else '未知'}/50，库存={stock if stock is not None else '未知'}，库存刷新={'是' if refreshed else '否'}")
                 self.__finish_task(result, notify=record)
             finally:
                 try:
@@ -850,7 +852,15 @@ class SiQiCleanBeach(_PluginBase):
         if self._stop_event.is_set():
             return {"success": False, "cancelled": True, "message": "插件停止或配置已重载，停止后续请求"}
         started = time.monotonic()
-        logger.info(f"思齐请求开始：action={action}")
+        detail = []
+        if payload and payload.get("recipe_id") is not None:
+            recipe_id = payload.get("recipe_id")
+            recipe = self.CRAFT_RECIPES.get(recipe_id, {})
+            detail.append(f"配方={recipe_id}{recipe.get('name', '')}")
+        if payload and payload.get("quantity") is not None:
+            detail.append(f"数量={payload.get('quantity')}")
+        suffix = f"，{'，'.join(detail)}" if detail else ""
+        logger.info(f"思齐请求开始：action={action}{suffix}")
         try:
             cookies = self.__cookie_to_dict(cookie)
             http = self._session if self._session is not None else requests
@@ -866,10 +876,11 @@ class SiQiCleanBeach(_PluginBase):
                 timeout=(10, 30),
                 verify=True, allow_redirects=False,
             )
-            logger.info(f"思齐请求结束：action={action}, HTTP {response.status_code}, 耗时{time.monotonic() - started:.2f}秒")
             if response.status_code in {401, 403} or "login" in response.headers.get("Location", "").lower():
+                logger.warning(f"思齐请求结束：action={action}，HTTP {response.status_code}，结果=认证失败，耗时{time.monotonic() - started:.2f}秒")
                 return {"success": False, "auth_failed": True, "message": "Cookie失效或访问被拒绝"}
             if response.status_code != 200:
+                logger.warning(f"思齐请求结束：action={action}，HTTP {response.status_code}，结果=HTTP失败，耗时{time.monotonic() - started:.2f}秒")
                 return {"success": False, "message": f"HTTP {response.status_code}"}
             try:
                 data = response.json()
@@ -883,6 +894,7 @@ class SiQiCleanBeach(_PluginBase):
                 if data.get("status") == "success":
                     data["success"] = True
             if not isinstance(data, dict) or not isinstance(data.get("success"), bool):
+                logger.warning(f"思齐请求结束：action={action}，HTTP 200，结果=响应格式异常，耗时{time.monotonic() - started:.2f}秒")
                 return {"success": False, "message": "响应缺少布尔 success 字段"}
             message = str(data.get("message", ""))[:500]
             for secret in [cookie, *cookies.values()]:
@@ -893,12 +905,19 @@ class SiQiCleanBeach(_PluginBase):
             if not data["success"]:
                 data["auth_failed"] = bool(re.search(r"登录|cookie.*(?:失效|过期|无效|invalid|expired)|login|unauth|not logged in", message, re.I))
                 data["message"] = message or "服务端业务失败"
+            result_detail = [f"success={data.get('success')}", f"message={data.get('message') or '无'}"]
+            for key, label in (("daily_bricks", "今日搬砖"), ("bricks_moved", "本次搬砖"),
+                               ("collected", "收集数量"), ("trash", "垃圾数量"), ("crafted", "炼造数量")):
+                if key in data:
+                    result_detail.append(f"{label}={data.get(key)}")
+            logger.info(f"思齐请求结束：action={action}，HTTP 200，{'，'.join(result_detail)}，耗时{time.monotonic() - started:.2f}秒")
             return data
         except requests.Timeout as exc:
             logger.warning(f"思齐请求超时：action={action}, 类型={exc.__class__.__name__}, 耗时{time.monotonic() - started:.2f}秒")
             return {"success": False, "timeout": True, "message": "请求超时，操作结果待核对"}
         except (requests.RequestException, ValueError) as exc:
             # 网络异常文本可能带敏感请求信息，只保存异常类型。
+            logger.warning(f"思齐请求失败：action={action}，类型={exc.__class__.__name__}，耗时{time.monotonic() - started:.2f}秒")
             return {"success": False, "message": f"请求失败：{exc.__class__.__name__}"}
 
     def __sync_game_state(self, cookie: str) -> Dict[str, Any]:
@@ -1140,6 +1159,8 @@ class SiQiCleanBeach(_PluginBase):
 
     def __fetch_inventory(self, cookie: str) -> Optional[Dict[str, Any]]:
         """从库存 DOM 解析数据，避免正则匹配嵌套 div 时截断内容。"""
+        started = time.monotonic()
+        logger.info("思齐库存读取开始")
         try:
             http = self._session if self._session is not None else requests
             response = http.get(
@@ -1156,12 +1177,12 @@ class SiQiCleanBeach(_PluginBase):
             if response.status_code != 200:
                 if response.status_code in {401, 403} or "login" in response.headers.get("Location", "").lower():
                     self._inventory_auth_failed = True
-                logger.warning(f"思齐库存请求 HTTP {response.status_code}")
+                logger.warning(f"思齐库存读取结束：HTTP {response.status_code}，结果=失败，耗时{time.monotonic() - started:.2f}秒")
                 return None
             soup = BeautifulSoup(response.text, "html.parser")
             if soup.select_one("form[action*='login'], input[type='password']"):
                 self._inventory_auth_failed = True
-                logger.warning("库存页面疑似跳转至登录页面，请更新 Cookie")
+                logger.warning(f"思齐库存读取结束：结果=Cookie失效，耗时{time.monotonic() - started:.2f}秒")
                 return None
             self.__read_beach_cooldown(soup)
             inventory: Dict[str, Any] = {}
@@ -1188,13 +1209,14 @@ class SiQiCleanBeach(_PluginBase):
             if not inventory and not soup.select_one(".inventory-grid"):
                 logger.warning("未找到思齐库存容器，保留本地缓存并等待更新")
                 return None
-            logger.info(f"已解析思齐库存：{len(inventory)} 种物品")
+            total = sum(item["count"] for item in inventory.values())
+            logger.info(f"思齐库存读取结束：物品种类={len(inventory)}，总数量={total}，砖块={inventory.get('砖块', {}).get('count', '未知')}，魔丸={inventory.get('魔丸', {}).get('count', '未知')}，耗时{time.monotonic() - started:.2f}秒")
             return inventory
         except requests.RequestException as exc:
-            logger.warning(f"思齐库存请求失败：{exc.__class__.__name__}")
+            logger.warning(f"思齐库存读取失败：类型={exc.__class__.__name__}，耗时{time.monotonic() - started:.2f}秒")
             return None
         except Exception as exc:
-            logger.error(f"思齐库存解析失败：{exc.__class__.__name__}")
+            logger.exception("思齐库存解析失败")
             return None
 
     def __read_beach_cooldown(self, soup):

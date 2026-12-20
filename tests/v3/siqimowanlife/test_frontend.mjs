@@ -20,3 +20,11 @@ for (const name of ['Config', 'Page']) {
     assert.deepEqual(template.errors, [])
   })
 }
+
+test('Config uses the daily 09:00 default and published version', () => {
+  const config = fs.readFileSync(path.join(plugin, 'src/components/Config.vue'), 'utf8')
+  const page = fs.readFileSync(path.join(plugin, 'src/components/Page.vue'), 'utf8')
+  assert.match(config, /cron:'0 9 \* \* \*'/)
+  assert.match(config, /1\.0\.1/)
+  assert.match(page, /1\.0\.1/)
+})

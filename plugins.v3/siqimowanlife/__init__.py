@@ -34,7 +34,7 @@ class MowanLifeConfig(BaseModel):
     enabled: bool = False
     notify: bool = True
     run_once: bool = False
-    cron: str = "0 */6 * * *"
+    cron: str = "0 9 * * *"
     max_runs: int = Field(default=1, ge=1, le=200)
     until_pills_exhausted: bool = False
     reserve_pills: int = Field(default=0, ge=0, le=209)
@@ -77,7 +77,7 @@ class SiQiMowanLife(_PluginBase):
     plugin_name = "思齐魔丸重启人生"
     plugin_desc = "按阶段策略自动使用魔丸重启人生，支持内卷、躺平、随机和魔丸余量保护。"
     plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
-    plugin_version = "1.0.0"
+    plugin_version = "1.0.1"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "siqimowanlife_"
@@ -98,7 +98,7 @@ class SiQiMowanLife(_PluginBase):
         self._enabled = False
         self._notify = True
         self._run_once = False
-        self._cron = "0 */6 * * *"
+        self._cron = "0 9 * * *"
         self._max_runs = 1
         self._until_pills_exhausted = False
         self._reserve_pills = 0
@@ -119,11 +119,11 @@ class SiQiMowanLife(_PluginBase):
         self._enabled = bool(config.get("enabled", False))
         self._notify = bool(config.get("notify", True))
         self._run_once = bool(config.get("run_once", False))
-        self._cron = str(config.get("cron") or "0 */6 * * *").strip()
+        self._cron = str(config.get("cron") or "0 9 * * *").strip()
         try:
             CronTrigger.from_crontab(self._cron)
         except (TypeError, ValueError):
-            self._cron = "0 */6 * * *"
+            self._cron = "0 9 * * *"
         self._max_runs = min(200, self.__safe_int(config.get("max_runs"), 1, 1))
         self._until_pills_exhausted = bool(config.get("until_pills_exhausted", False))
         self._reserve_pills = min(209, self.__safe_int(config.get("reserve_pills"), 0, 0))
@@ -137,7 +137,7 @@ class SiQiMowanLife(_PluginBase):
         self._stop_event.clear()
         if self._run_once:
             self._run_once = False
-            self._persist()
+            self.__persist()
             self.__queue_run()
 
     def get_state(self) -> bool:
@@ -213,11 +213,13 @@ class SiQiMowanLife(_PluginBase):
                 self.__finish_run({"status": "auth_failed", "message": "缺少有效 Cookie"}, results)
                 return
             limit = 200 if self._until_pills_exhausted else self._max_runs
-            for _ in range(limit):
+            for run_index in range(limit):
                 if self._stop_event.is_set():
                     break
+                logger.info(f"思齐重启人生第{run_index + 1}/{limit}局开始：策略={'/'.join(self._strategies)}")
                 result = self.__run_one(cookie)
                 results.append(result)
+                logger.info(self.__run_result_log(run_index + 1, result))
                 if result.get("auth_failed") or result.get("uncertain") or result.get("error"):
                     break
                 pills = result.get("pills")
@@ -225,12 +227,13 @@ class SiQiMowanLife(_PluginBase):
                     break
                 if pills is not None and pills <= self._reserve_pills:
                     break
-                if not self._until_pills_exhausted:
-                    break
             self.__finish_run({"status": "completed", "message": self.__batch_message(results)}, results)
         except Exception as exc:
-            logger.error(f"思齐重启人生后台任务异常：{exc.__class__.__name__}")
-            self.__finish_run({"status": "error", "message": "任务异常，请检查日志"}, results)
+            logger.exception("思齐重启人生后台任务异常")
+            try:
+                self.__finish_run({"status": "error", "message": f"任务异常：{exc.__class__.__name__}"}, results)
+            except Exception:
+                logger.exception("记录思齐重启人生异常结果失败")
         finally:
             if self._session is not None:
                 self._session.close()
@@ -248,11 +251,13 @@ class SiQiMowanLife(_PluginBase):
             if not cookie or "c_secure_pass=" not in cookie:
                 return self.__finish_run({"status": "auth_failed", "message": "缺少有效 Cookie"}, results)
             limit = 200 if self._until_pills_exhausted else self._max_runs
-            for _ in range(limit):
+            for run_index in range(limit):
                 if self._stop_event.is_set():
                     break
+                logger.info(f"思齐重启人生第{run_index + 1}/{limit}局开始：策略={'/'.join(self._strategies)}")
                 result = self.__run_one(cookie)
                 results.append(result)
+                logger.info(self.__run_result_log(run_index + 1, result))
                 if result.get("auth_failed") or result.get("uncertain") or result.get("error"):
                     break
                 pills = result.get("pills")
@@ -260,13 +265,16 @@ class SiQiMowanLife(_PluginBase):
                     break
                 if pills is not None and pills <= self._reserve_pills:
                     break
-                if not self._until_pills_exhausted:
-                    break
             message = self.__batch_message(results)
             return self.__finish_run({"status": "completed", "message": message}, results)
         except Exception as exc:
-            logger.error(f"思齐重启人生任务异常：{exc.__class__.__name__}")
-            return self.__finish_run({"status": "error", "message": "任务异常，请检查日志"}, results)
+            logger.exception("思齐重启人生任务异常")
+            try:
+                return self.__finish_run({"status": "error", "message": f"任务异常：{exc.__class__.__name__}"}, results)
+            except Exception:
+                logger.exception("记录思齐重启人生异常结果失败")
+                return {"status": "error", "message": f"任务异常：{exc.__class__.__name__}",
+                        "data": {"results": results, "profit": 0}}
         finally:
             if self._session is not None:
                 self._session.close()
@@ -381,56 +389,93 @@ class SiQiMowanLife(_PluginBase):
                         "ended_reason": response.get("ended_reason"), "message": "人生已结算", "resumed": resumed}
 
     def __fetch_page(self, cookie: str) -> Dict[str, Any]:
+        started = time.monotonic()
+        logger.info("思齐重启人生读取页面开始")
         try:
             response = self._session.get(self.LIFE_URL, headers={"accept": "text/html,application/xhtml+xml",
                                                                   "user-agent": self._user_agent},
                                          cookies=self.__cookie_to_dict(cookie), timeout=(10, 30),
                                          verify=True, allow_redirects=False)
             if response.status_code in {401, 403} or "login" in response.headers.get("Location", "").lower():
-                return {"auth_failed": True, "message": "Cookie失效或访问被拒绝"}
+                result = {"auth_failed": True, "message": "Cookie失效或访问被拒绝"}
+                logger.warning(f"思齐重启人生读取页面结束：HTTP {response.status_code}，结果=认证失败，耗时{time.monotonic() - started:.2f}秒")
+                return result
             if response.status_code != 200:
-                return {"error": True, "message": f"重启人生页面 HTTP {response.status_code}"}
+                result = {"error": True, "message": f"重启人生页面 HTTP {response.status_code}"}
+                logger.warning(f"思齐重启人生读取页面结束：HTTP {response.status_code}，结果=失败，耗时{time.monotonic() - started:.2f}秒")
+                return result
             soup = BeautifulSoup(response.text, "html.parser")
             pills = self.__text_int(soup.select_one("#pills"))
             resume = self.__parse_resume(response.text)
+            logger.info(f"思齐重启人生读取页面结束：HTTP 200，魔丸={pills if pills is not None else '未知'}，未完成人生={'是' if resume else '否'}，耗时{time.monotonic() - started:.2f}秒")
             return {"success": True, "pills": pills, "resume": resume}
         except requests.Timeout:
+            logger.warning(f"思齐重启人生读取页面超时：耗时{time.monotonic() - started:.2f}秒")
             return {"timeout": True, "message": "读取重启人生页面超时"}
-        except requests.RequestException:
+        except requests.RequestException as exc:
+            logger.warning(f"思齐重启人生读取页面失败：类型={exc.__class__.__name__}，耗时{time.monotonic() - started:.2f}秒")
             return {"network_error": True, "message": "读取重启人生页面失败"}
 
     def __post_action(self, cookie: str, data: Dict[str, Any]) -> Dict[str, Any]:
         action = str(data.get("action", ""))
-        logger.info(f"思齐重启人生请求开始：action={action}")
+        started = time.monotonic()
+        detail = []
+        if data.get("choice") in {"roll", "rest"}:
+            detail.append(f"选择={'内卷' if data['choice'] == 'roll' else '躺平'}")
+        if data.get("run_id"):
+            detail.append(f"run_id={str(data['run_id'])[:40]}")
+        suffix = f"，{'，'.join(detail)}" if detail else ""
+        logger.info(f"思齐重启人生请求开始：action={action}{suffix}")
         try:
             response = self._session.post(self.LIFE_URL, headers={"content-type": "application/x-www-form-urlencoded",
                                                                    "user-agent": self._user_agent, "accept": "application/json",
                                                                    "origin": self.BASE_URL, "referer": self.LIFE_URL},
                                           cookies=self.__cookie_to_dict(cookie), data=data, timeout=(10, 30),
                                           verify=True, allow_redirects=False)
-            logger.info(f"思齐重启人生请求结束：action={action}, HTTP {response.status_code}")
             if response.status_code in {401, 403} or "login" in response.headers.get("Location", "").lower():
+                logger.warning(f"思齐重启人生请求结束：action={action}，HTTP {response.status_code}，结果=认证失败，耗时{time.monotonic() - started:.2f}秒")
                 return {"success": False, "auth_failed": True, "message": "Cookie失效或访问被拒绝"}
             if response.status_code != 200:
+                logger.warning(f"思齐重启人生请求结束：action={action}，HTTP {response.status_code}，结果=HTTP失败，耗时{time.monotonic() - started:.2f}秒")
                 return {"success": False, "message": f"HTTP {response.status_code}"}
             payload = response.json()
             if not isinstance(payload, dict) or not isinstance(payload.get("success"), bool):
+                logger.warning(f"思齐重启人生请求结束：action={action}，HTTP 200，结果=响应格式异常，耗时{time.monotonic() - started:.2f}秒")
                 return {"success": False, "message": "响应缺少布尔 success 字段"}
+            state = payload.get("state") if isinstance(payload.get("state"), dict) else {}
+            event = payload.get("event") if isinstance(payload.get("event"), dict) else {}
+            result_detail = [f"success={payload.get('success')}"]
+            if event:
+                result_detail.append(f"事件={str(event.get('name', '未知'))[:80]}")
+                result_detail.append(f"幸福变化={event.get('happiness', '未知')}")
+                result_detail.append(f"财富变化={event.get('wealth', '未知')}")
+            for key, label in (("round", "阶段"), ("happiness", "幸福"), ("wealth", "财富"),
+                               ("magicPills", "魔丸"), ("final_profit", "收益")):
+                if key in state:
+                    result_detail.append(f"{label}={state[key]}")
+            if payload.get("ended"):
+                result_detail.append(f"结局={payload.get('ended_reason') or '完成'}")
+            logger.info(f"思齐重启人生请求结束：action={action}，HTTP 200，{'，'.join(result_detail)}，耗时{time.monotonic() - started:.2f}秒")
             return payload
         except requests.Timeout:
-            logger.warning(f"思齐重启人生请求超时：action={action}")
+            logger.warning(f"思齐重启人生请求超时：action={action}，耗时{time.monotonic() - started:.2f}秒")
             return {"success": False, "timeout": True, "message": "请求超时，结果待核对"}
         except (requests.RequestException, ValueError) as exc:
+            logger.warning(f"思齐重启人生请求失败：action={action}，类型={exc.__class__.__name__}，耗时{time.monotonic() - started:.2f}秒")
             return {"success": False, "network_error": True, "message": f"请求失败：{exc.__class__.__name__}"}
 
     def __finish_run(self, summary: Dict[str, Any], results: List[Dict[str, Any]]) -> Dict[str, Any]:
         now = time.time()
         finished = [item for item in results if item.get("success") and not item.get("skipped")]
         profit = sum(self.__safe_int(item.get("profit"), 0, -100000000) for item in finished)
+        history = self._stats.get("history")
+        if not isinstance(history, list):
+            history = []
+            self._stats["history"] = history
         for item in finished:
             self._stats["total_runs"] = self.__safe_int(self._stats.get("total_runs"), 0, 0) + 1
             self._stats["total_profit"] = self.__safe_int(self._stats.get("total_profit"), 0, 0) + self.__safe_int(item.get("profit"), 0, -100000000)
-            self._stats["history"].append({"time": now, "profit": item.get("profit", 0), "pills": item.get("pills"),
+            history.append({"time": now, "profit": item.get("profit", 0), "pills": item.get("pills"),
                                             "message": item.get("message", ""), "ended_reason": item.get("ended_reason"),
                                             "events": item.get("events", [])})
         if results:
@@ -440,7 +485,8 @@ class SiQiMowanLife(_PluginBase):
         self._stats["last_result"] = summary.get("message", "任务结束")
         self._stats["uncertain"] = any(item.get("uncertain") for item in results)
         self._stats["last_run"] = now
-        self._persist()
+        logger.info(f"思齐重启人生任务结束：{summary.get('message', '任务结束')}，本批次收益={profit}，记录局数={len(finished)}，最后魔丸={self._stats.get('last_pills', '未知')}")
+        self.__persist()
         result = {**summary, "data": {"results": results, "profit": profit}}
         if self._notify:
             try:
@@ -460,6 +506,18 @@ class SiQiMowanLife(_PluginBase):
         completed = sum(1 for item in results if item.get("success") and not item.get("skipped"))
         profit = sum(self.__safe_int(item.get("profit"), 0, -100000000) for item in results)
         return f"已运行{completed}次人生，累计收益{profit}魔力"
+
+    @staticmethod
+    def __run_result_log(run_index: int, result: Dict[str, Any]) -> str:
+        events = result.get("events") if isinstance(result.get("events"), list) else []
+        trail = "；".join(
+            f"第{event.get('stage', '?')}阶段{('内卷' if event.get('choice') == 'roll' else '躺平')}"
+            f"·{str(event.get('name', '未知'))[:60]}"
+            f"（幸福{event.get('happiness', '未知')}，财富{event.get('wealth', '未知')}）"
+            for event in events if isinstance(event, dict)
+        ) or "无事件详情"
+        return (f"思齐重启人生第{run_index}局结束：结果={result.get('message', '未知')}，"
+                f"收益={result.get('profit', 0)}，魔丸={result.get('pills', '未知')}，事件轨迹={trail}")
 
     def __choice_for_round(self, round_no: int) -> str:
         strategy = self._strategies[max(0, min(4, round_no - 1))]

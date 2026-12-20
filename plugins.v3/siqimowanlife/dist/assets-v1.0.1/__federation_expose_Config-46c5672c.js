@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-054b33c3.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-c4c0bc37.js';
 
-const style_css_vue_type_style_index_0_src_6f22c559_scoped_6f22c559_lang = '';
+const style_css_vue_type_style_index_0_src_bed99430_scoped_bed99430_lang = '';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,withCtx:_withCtx,createTextVNode:_createTextVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,normalizeClass:_normalizeClass,normalizeStyle:_normalizeStyle} = await importShared('vue');
 
@@ -40,7 +40,7 @@ const _sfc_main = {
 
 const props = __props;
 const emit = __emit;
-const config = reactive({ enabled:false, notify:true, run_once:false, cron:'0 */6 * * *', max_runs:1, until_pills_exhausted:false, reserve_pills:0, stage1:'random', stage2:'random', stage3:'random', stage4:'random', stage5:'random', cookie:'' });
+const config = reactive({ enabled:false, notify:true, run_once:false, cron:'0 9 * * *', max_runs:1, until_pills_exhausted:false, reserve_pills:0, stage1:'random', stage2:'random', stage3:'random', stage4:'random', stage5:'random', cookie:'' });
 const loading = ref(false), loaded = ref(false), saving = ref(false), showCookie = ref(false), message = ref(''), messageType = ref('info');
 const choices = [{ title:'随机', value:'random' }, { title:'内卷', value:'roll' }, { title:'躺平', value:'rest' }];
 const stages = [{key:'stage1',name:'幼年'},{key:'stage2',name:'少年'},{key:'stage3',name:'青年'},{key:'stage4',name:'中年'},{key:'stage5',name:'老年'}];
@@ -210,10 +210,10 @@ return (_ctx, _cache) => {
             modelValue: config.cron,
             "onUpdate:modelValue": _cache[3] || (_cache[3] = $event => ((config.cron) = $event)),
             label: "运行 Cron",
-            placeholder: "0 */6 * * *",
+            placeholder: "0 9 * * *",
             density: "compact",
             variant: "outlined",
-            hint: "启用插件后按此时间自动运行，默认每6小时一次",
+            hint: "启用插件后按此时间自动运行，默认每天 09:00；启用开关默认关闭",
             "persistent-hint": ""
           }, null, 8, ["modelValue"]),
           _createVNode(_component_v_text_field, {
@@ -300,7 +300,7 @@ return (_ctx, _cache) => {
       ])
     ], 8, _hoisted_6),
     _createElementVNode("footer", _hoisted_19, [
-      _cache[17] || (_cache[17] = _createElementVNode("span", null, "v1.0.0 · xchenya", -1)),
+      _cache[17] || (_cache[17] = _createElementVNode("span", null, "v1.0.1 · xchenya", -1)),
       _createVNode(_component_v_btn, {
         variant: "text",
         size: "small",
@@ -319,6 +319,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-6f22c559"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-bed99430"]]);
 
 export { Config as default };

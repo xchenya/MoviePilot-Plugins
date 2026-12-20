@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-054b33c3.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-c4c0bc37.js';
 
-const style_css_vue_type_style_index_0_src_fda3701e_scoped_fda3701e_lang = '';
+const style_css_vue_type_style_index_0_src_ac2d479f_scoped_ac2d479f_lang = '';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,normalizeStyle:_normalizeStyle} = await importShared('vue');
 
@@ -526,13 +526,13 @@ return (_ctx, _cache) => {
     ]),
     _createElementVNode("footer", _hoisted_31, [
       _createElementVNode("span", null, _toDisplayString(view.value.running ? '任务运行中，结果将自动更新' : '等待期间不访问站点'), 1),
-      _createElementVNode("span", null, "v" + _toDisplayString(view.value.version || '2.6.1') + " · xchenya", 1)
+      _createElementVNode("span", null, "v" + _toDisplayString(view.value.version || '2.6.2') + " · xchenya", 1)
     ])
   ]))
 }
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-fda3701e"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-ac2d479f"]]);
 
 export { Page as default };

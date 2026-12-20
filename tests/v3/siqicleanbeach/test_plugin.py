@@ -94,7 +94,7 @@ def test_v3_metadata_and_source_license():
     }
     market = json.loads((ROOT / "package.v3.json").read_text(encoding="utf-8"))
     entry = market["SiQiCleanBeach"]
-    assert attrs["plugin_version"] == entry["version"] == "2.6.1"
+    assert attrs["plugin_version"] == entry["version"] == "2.6.2"
     assert entry["system_version"] == ">=3.0.0"
     assert entry["release"] is True
     assert attrs["plugin_author"] == entry["author"] == "xchenya"

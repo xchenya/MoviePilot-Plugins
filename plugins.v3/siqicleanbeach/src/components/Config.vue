@@ -12,7 +12,7 @@
       </div>
       <section class="sq-card"><div class="sq-card-heading"><h3><v-icon icon="mdi-cookie-outline" size="18" color="#9b680a" />站点连接</h3></div><div class="sq-fields"><v-text-field v-model="config.cookie" :type="showCookie ? 'text' : 'password'" label="思齐 Cookie" autocomplete="off" density="compact" variant="outlined" :append-inner-icon="showCookie ? 'mdi-eye-off-outline' : 'mdi-eye-outline'" @click:append-inner="showCookie = !showCookie" hint="留空自动读取 MoviePilot 站点管理中的思齐 Cookie" persistent-hint /><p class="sq-hint">保存后立即运行仅执行一次，随后自动关闭。</p></div></section>
     </fieldset>
-    <footer class="sq-footer"><span>v2.6.1 · xchenya</span><v-btn variant="text" size="small" :disabled="!loaded || saving" :loading="saving" @click="saveConfig">保存配置</v-btn></footer>
+    <footer class="sq-footer"><span>v2.6.2 · xchenya</span><v-btn variant="text" size="small" :disabled="!loaded || saving" :loading="saving" @click="saveConfig">保存配置</v-btn></footer>
   </section>
 </template>
 

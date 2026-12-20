@@ -60,11 +60,11 @@ const currentImports = {};
       const exportSet = new Set(['Module', '__esModule', 'default', '_export_sfc']);
       let moduleMap = {
 "./Page":()=>{
-      dynamicLoadingCss(["style-67162571.css"], false, './Page');
-      return __federation_import('./__federation_expose_Page-2fa34eb7.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},
+      dynamicLoadingCss(["style-5be20deb.css"], false, './Page');
+      return __federation_import('./__federation_expose_Page-173b6e86.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},
 "./Config":()=>{
-      dynamicLoadingCss(["style-67162571.css"], false, './Config');
-      return __federation_import('./__federation_expose_Config-e265208c.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},};
+      dynamicLoadingCss(["style-5be20deb.css"], false, './Config');
+      return __federation_import('./__federation_expose_Config-10692d56.js').then(module =>Object.keys(module).every(item => exportSet.has(item)) ? () => module.default : () => module)},};
       const seen = {};
       const dynamicLoadingCss = (cssFilePaths, dontAppendStylesToHead, exposeItemName) => {
         const metaUrl = import.meta.url;
@@ -75,7 +75,7 @@ const currentImports = {};
 
         const curUrl = metaUrl.substring(0, metaUrl.lastIndexOf('remoteEntry.js'));
         const base = '/';
-        'assets-v1.0.0';
+        'assets-v2.6.2';
 
         cssFilePaths.forEach(cssPath => {
          let href = '';
@@ -105,7 +105,7 @@ const currentImports = {};
          }
 
           if (dontAppendStylesToHead) {
-            const key = 'css__SiQiMowanLife__' + exposeItemName;
+            const key = 'css__SiQiCleanBeach__' + exposeItemName;
             window[key] = window[key] || [];
             window[key].push(href);
             return;

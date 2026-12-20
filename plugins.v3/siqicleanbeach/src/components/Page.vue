@@ -39,7 +39,7 @@
         <p v-if="!history.length" class="sq-empty">暂无执行记录</p>
       </div>
     </section>
-    <footer class="sq-footer"><span>{{ view.running ? '任务运行中，结果将自动更新' : '等待期间不访问站点' }}</span><span>v{{ view.version || '2.6.1' }} · xchenya</span></footer>
+    <footer class="sq-footer"><span>{{ view.running ? '任务运行中，结果将自动更新' : '等待期间不访问站点' }}</span><span>v{{ view.version || '2.6.2' }} · xchenya</span></footer>
   </section>
 </template>
 
