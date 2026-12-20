@@ -9,10 +9,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const plugin = path.join(root, 'plugins.v3/siqicleanbeach')
 const require = createRequire(path.join(plugin, 'package.json'))
 const { parse, compileScript, compileTemplate } = require('@vue/compiler-sfc')
-const configKeys = ['enabled', 'notify', 'run_once', 'schedule_mode', 'cron', 'interval_minutes', 'auto_brick', 'auto_craft', 'craft_quantity', 'craft_until_exhausted', 'brick_cron', 'brick_retry_limit', 'cookie']
+const configKeys = ['enabled', 'notify', 'run_once', 'schedule_mode', 'cron', 'interval_minutes', 'auto_brick', 'auto_craft', 'craft_quantity', 'craft_until_exhausted', 'auto_exchange', 'exchange_quantity', 'exchange_cron', 'brick_cron', 'brick_retry_limit', 'cookie']
 
 function config(overrides = {}) {
-  return { enabled: true, notify: true, run_once: false, schedule_mode: 'auto', cron: '1 */2 * * *', interval_minutes: 121, auto_brick: true, auto_craft: false, craft_quantity: 25, craft_until_exhausted: false, brick_cron: '0 10,16 * * *', brick_retry_limit: 1, cookie: '', ...overrides }
+  return { enabled: true, notify: true, run_once: false, schedule_mode: 'auto', cron: '1 */2 * * *', interval_minutes: 121, auto_brick: true, auto_craft: false, craft_quantity: 25, craft_until_exhausted: false, auto_exchange: false, exchange_quantity: 100, exchange_cron: '0 9 * * *', brick_cron: '0 10,16 * * *', brick_retry_limit: 1, cookie: '', ...overrides }
 }
 
 function stats(running = false) {
@@ -21,8 +21,8 @@ function stats(running = false) {
       { time: 100, clean: { message: '收集3个垃圾' }, brick: { message: '搬砖完成' }, status: 'completed' },
       { time: 200, clean: { message: '沙滩冷却中' }, brick: { message: '正常等待' }, status: 'completed' },
     ] },
-    inventory: { '木材': { count: 10 }, '砖块': { count: 2051 } },
-    display: { enabled: true, auto_brick: true, auto_craft: false, craft_quantity: 25, craft_until_exhausted: false, running, timezone: 'Asia/Shanghai', daily_bricks: 50, brick_today_result: '10:00 搬砖50块' },
+    inventory: { '木材': { count: 10 }, '砖块': { count: 2051 }, '魔丸': { count: 189 } },
+    display: { enabled: true, auto_brick: true, auto_craft: false, craft_quantity: 25, craft_until_exhausted: false, auto_exchange: false, exchange_quantity: 100, exchange_cron: '0 9 * * *', running, timezone: 'Asia/Shanghai', daily_bricks: 50, brick_today_result: '10:00 搬砖50块', exchange_result: '尚未执行卖魔丸' },
   } }
 }
 
@@ -39,7 +39,7 @@ function harness(name, api, initialConfig = {}) {
   const document = { hidden: false, addEventListener: (event, callback) => listeners.set(event, callback), removeEventListener: (event, callback) => { if (listeners.get(event) === callback) listeners.delete(event) } }
   const bindings = name === 'Config'
     ? 'config, loading, loaded, saving, message, messageType, loadConfig, saveConfig'
-    : 'data, loading, loaded, starting, craftStarting, message, messageType, view, stats, items, history, metrics, stockNote, refresh, runOnce, runCraft, formatTime, itemIcon'
+    : 'data, loading, loaded, starting, craftStarting, exchangeStarting, exchangeQuantity, message, messageType, view, stats, items, history, metrics, stockNote, refresh, runOnce, runCraft, runExchange, formatTime, itemIcon'
   const state = new Function('reactive', 'ref', 'computed', 'onMounted', 'onUnmounted', 'defineProps', 'defineEmits', 'setTimeout', 'clearTimeout', 'document', script + '\nreturn {' + bindings + '}')(
     value => value,
     value => ({ value }),
@@ -208,7 +208,7 @@ test('Page mount and refresh only read cached stats, with brick inventory and se
   await h.mount()
   await h.state.refresh()
   assert.deepEqual(calls, [['GET', 'plugin/SiQiCleanBeach_custom/stats'], ['GET', 'plugin/SiQiCleanBeach_custom/stats']])
-  assert.deepEqual(h.state.items.value, [{ name: '砖块', count: 2051 }, { name: '木材', count: 10 }])
+  assert.deepEqual(h.state.items.value, [{ name: '砖块', count: 2051 }, { name: '魔丸', count: 189 }, { name: '木材', count: 10 }])
   assert.equal(h.state.metrics.value.find(item => item.label === '砖块库存').value, '2,051')
   assert.equal(h.state.itemIcon('砖块'), 'mdi-wall')
   assert.equal(h.state.history.value[0].clean.message, '沙滩冷却中')
@@ -266,6 +266,25 @@ test('Page exposes a separate craft run request and refreshes its result', async
   ])
   assert.equal(h.state.craftStarting.value, false)
   assert.equal(h.state.message.value, '炼造任务已启动')
+})
+
+test('Page can manually sell a bounded magic pill quantity', async () => {
+  const calls = []
+  const h = harness('Page', {
+    get: async url => { calls.push(['GET', url]); return stats() },
+    post: async (url, body) => { calls.push(['POST', url, body]); return { success: true, message: '已启动出售3颗魔丸' } },
+  })
+  await h.mount()
+  h.state.exchangeQuantity.value = 103
+  await h.state.runExchange()
+  assert.deepEqual(calls, [
+    ['GET', 'plugin/SiQiCleanBeach_custom/stats'],
+    ['POST', 'plugin/SiQiCleanBeach_custom/exchange', { quantity: 100 }],
+    ['GET', 'plugin/SiQiCleanBeach_custom/stats'],
+  ])
+  assert.equal(h.state.exchangeStarting.value, false)
+  assert.equal(h.state.exchangeQuantity.value, 100)
+  assert.equal(h.state.message.value, '已启动出售3颗魔丸')
 })
 
 test('Page blocks concurrent run requests until the first response is received', async () => {

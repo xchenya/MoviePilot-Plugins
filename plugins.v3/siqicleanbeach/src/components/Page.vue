@@ -24,6 +24,7 @@
         <article class="sq-task"><div class="sq-task-heading"><v-icon icon="mdi-trash-can-outline" color="#27865d" size="20" /><h4>沙滩清理</h4><v-chip size="x-small" variant="tonal">{{ view.schedule || '读取中' }}</v-chip></div><p class="sq-result">{{ stats.clean_result || '暂无执行记录' }}</p><div class="sq-next"><span>下次执行时间</span><strong>{{ view.beach_next || '—' }}</strong></div></article>
         <article class="sq-task"><div class="sq-task-heading"><v-icon icon="mdi-wall" color="#b66b2a" size="20" /><h4>每日搬砖</h4><v-chip size="x-small" variant="tonal" :color="view.auto_brick ? '#b66b2a' : undefined">{{ view.auto_brick ? '已开启' : '未开启' }}</v-chip></div><p class="sq-result">{{ view.brick_today_result || '今日暂无成功搬砖记录' }}</p><div class="sq-next"><span>下次执行时间</span><strong>{{ view.brick_next || '—' }}</strong></div></article>
         <article class="sq-task"><div class="sq-task-heading"><v-icon icon="mdi-flask-outline" color="#8e44ad" size="20" /><h4>自动炼造魔丸</h4><v-chip size="x-small" variant="tonal" :color="view.auto_craft ? '#8e44ad' : undefined">{{ view.auto_craft ? '手动触发' : '未开启' }}</v-chip><v-btn color="#8e44ad" variant="tonal" size="x-small" :loading="craftStarting" :disabled="!loaded || craftStarting || view.running || !view.auto_craft" prepend-icon="mdi-flask-outline" @click="runCraft">运行炼造</v-btn></div><p class="sq-result">{{ view.craft_result || '今日未执行炼造' }}</p><div class="sq-next"><span>炼造设置</span><strong>{{ view.auto_craft ? `${view.craft_quantity || 25}颗/批${view.craft_until_exhausted ? '，持续到材料不足' : ''}` : '—' }}</strong></div></article>
+        <article class="sq-task"><div class="sq-task-heading"><v-icon icon="mdi-cash-sync" color="#b66b2a" size="20" /><h4>卖魔丸</h4><v-chip size="x-small" variant="tonal" :color="view.auto_exchange ? '#b66b2a' : undefined">{{ view.auto_exchange ? '已开启定时' : '手动可用' }}</v-chip></div><div class="sq-exchange-row"><v-text-field v-model.number="exchangeQuantity" label="出售数量" type="number" min="1" max="100" density="compact" variant="outlined" hide-details /><v-btn color="#b66b2a" variant="tonal" size="small" :loading="exchangeStarting" :disabled="!loaded || exchangeStarting || view.running" prepend-icon="mdi-cash-fast" @click="runExchange">一键卖出</v-btn></div><p class="sq-result">{{ view.exchange_result || '尚未执行卖魔丸' }}</p><div class="sq-next"><span>定时设置</span><strong>{{ view.auto_exchange ? `${view.exchange_cron}，每次${view.exchange_quantity || 100}颗` : '定时未开启' }}</strong></div></article>
       </div>
     </section>
 
@@ -35,11 +36,11 @@
         <div v-else class="sq-empty"><v-icon icon="mdi-package-variant" size="32" /><p>{{ loaded ? '暂无库存数据，运行任务后自动更新' : '正在读取库存' }}</p></div>
       </div>
       <div v-else class="sq-history">
-        <v-table density="compact" hover><thead><tr><th>执行时间</th><th>清理 / 搬砖</th><th>状态</th></tr></thead><tbody><tr v-for="(record, index) in history" :key="index"><td class="sq-time">{{ formatTime(record.time) }}</td><td><p>清理：{{ record.clean?.message || '未记录' }}</p><p>搬砖：{{ record.brick?.message || '未记录' }}</p></td><td><v-chip size="x-small" variant="tonal" :color="status(record.status).color">{{ status(record.status).label }}</v-chip></td></tr></tbody></v-table>
+        <v-table density="compact" hover><thead><tr><th>执行时间</th><th>清理 / 搬砖 / 卖魔丸</th><th>状态</th></tr></thead><tbody><tr v-for="(record, index) in history" :key="index"><td class="sq-time">{{ formatTime(record.time) }}</td><td><p>清理：{{ record.clean?.message || '未记录' }}</p><p>搬砖：{{ record.brick?.message || '未记录' }}</p><p>卖魔丸：{{ record.exchange?.message || '未记录' }}</p></td><td><v-chip size="x-small" variant="tonal" :color="status(record.status).color">{{ status(record.status).label }}</v-chip></td></tr></tbody></v-table>
         <p v-if="!history.length" class="sq-empty">暂无执行记录</p>
       </div>
     </section>
-    <footer class="sq-footer"><span>{{ view.running ? '任务运行中，结果将自动更新' : '等待期间不访问站点' }}</span><span>v{{ view.version || '2.6.2' }} · xchenya</span></footer>
+    <footer class="sq-footer"><span>{{ view.running ? '任务运行中，结果将自动更新' : '等待期间不访问站点' }}</span><span>v{{ view.version || '2.7.0' }} · xchenya</span></footer>
   </section>
 </template>
 
@@ -53,6 +54,8 @@ const loading = ref(false)
 const loaded = ref(false)
 const starting = ref(false)
 const craftStarting = ref(false)
+const exchangeStarting = ref(false)
+const exchangeQuantity = ref(1)
 const message = ref('')
 const messageType = ref('info')
 const tab = ref('inventory')
@@ -131,6 +134,23 @@ async function runCraft() {
     messageType.value = 'warning'
   } finally {
     craftStarting.value = false
+    await refresh()
+  }
+}
+async function runExchange() {
+  if (exchangeStarting.value || view.value.running || !loaded.value) return
+  const quantity = Math.max(1, Math.min(100, Number(exchangeQuantity.value) || 1))
+  exchangeQuantity.value = quantity
+  exchangeStarting.value = true
+  try {
+    const result = await apiPost('/exchange', { quantity })
+    message.value = result?.message || '卖魔丸任务已启动，请刷新查看结果'
+    messageType.value = result?.success ? 'info' : 'warning'
+  } catch {
+    message.value = '卖魔丸请求未能确认，请刷新核对任务状态。'
+    messageType.value = 'warning'
+  } finally {
+    exchangeStarting.value = false
     await refresh()
   }
 }

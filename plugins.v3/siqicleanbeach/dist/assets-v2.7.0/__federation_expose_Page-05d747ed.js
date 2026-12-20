@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-054b33c3.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-c4c0bc37.js';
 
-const style_css_vue_type_style_index_0_src_ac2d479f_scoped_ac2d479f_lang = '';
+const style_css_vue_type_style_index_0_src_6e6e89ea_scoped_6e6e89ea_lang = '';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,toDisplayString:_toDisplayString,createTextVNode:_createTextVNode,withCtx:_withCtx,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,normalizeStyle:_normalizeStyle} = await importShared('vue');
 
@@ -31,30 +31,35 @@ const _hoisted_19 = { class: "sq-task" };
 const _hoisted_20 = { class: "sq-task-heading" };
 const _hoisted_21 = { class: "sq-result" };
 const _hoisted_22 = { class: "sq-next" };
-const _hoisted_23 = { class: "sq-card" };
-const _hoisted_24 = {
+const _hoisted_23 = { class: "sq-task" };
+const _hoisted_24 = { class: "sq-task-heading" };
+const _hoisted_25 = { class: "sq-exchange-row" };
+const _hoisted_26 = { class: "sq-result" };
+const _hoisted_27 = { class: "sq-next" };
+const _hoisted_28 = { class: "sq-card" };
+const _hoisted_29 = {
   key: 0,
   class: "sq-card-body"
 };
-const _hoisted_25 = { class: "sq-hint sq-stock-note" };
-const _hoisted_26 = {
+const _hoisted_30 = { class: "sq-hint sq-stock-note" };
+const _hoisted_31 = {
   key: 0,
   class: "sq-inventory"
 };
-const _hoisted_27 = {
+const _hoisted_32 = {
   key: 1,
   class: "sq-empty"
 };
-const _hoisted_28 = {
+const _hoisted_33 = {
   key: 1,
   class: "sq-history"
 };
-const _hoisted_29 = { class: "sq-time" };
-const _hoisted_30 = {
+const _hoisted_34 = { class: "sq-time" };
+const _hoisted_35 = {
   key: 0,
   class: "sq-empty"
 };
-const _hoisted_31 = { class: "sq-footer" };
+const _hoisted_36 = { class: "sq-footer" };
 
 const {computed,onMounted,onUnmounted,ref} = await importShared('vue');
 
@@ -73,6 +78,8 @@ const loading = ref(false);
 const loaded = ref(false);
 const starting = ref(false);
 const craftStarting = ref(false);
+const exchangeStarting = ref(false);
+const exchangeQuantity = ref(1);
 const message = ref('');
 const messageType = ref('info');
 const tab = ref('inventory');
@@ -154,6 +161,23 @@ async function runCraft() {
     await refresh();
   }
 }
+async function runExchange() {
+  if (exchangeStarting.value || view.value.running || !loaded.value) return
+  const quantity = Math.max(1, Math.min(100, Number(exchangeQuantity.value) || 1));
+  exchangeQuantity.value = quantity;
+  exchangeStarting.value = true;
+  try {
+    const result = await apiPost('/exchange', { quantity });
+    message.value = result?.message || '卖魔丸任务已启动，请刷新查看结果';
+    messageType.value = result?.success ? 'info' : 'warning';
+  } catch {
+    message.value = '卖魔丸请求未能确认，请刷新核对任务状态。';
+    messageType.value = 'warning';
+  } finally {
+    exchangeStarting.value = false;
+    await refresh();
+  }
+}
 function visibilityChanged() {
   clearTimeout(timer);
   if (!document.hidden) refresh();
@@ -167,6 +191,7 @@ return (_ctx, _cache) => {
   const _component_v_btn = _resolveComponent("v-btn");
   const _component_v_alert = _resolveComponent("v-alert");
   const _component_v_progress_linear = _resolveComponent("v-progress-linear");
+  const _component_v_text_field = _resolveComponent("v-text-field");
   const _component_v_tab = _resolveComponent("v-tab");
   const _component_v_tabs = _resolveComponent("v-tabs");
   const _component_v_table = _resolveComponent("v-table");
@@ -182,7 +207,7 @@ return (_ctx, _cache) => {
         ]),
         _createElementVNode("div", null, [
           _createElementVNode("h2", null, [
-            _cache[4] || (_cache[4] = _createTextVNode("思齐收垃圾 ", -1)),
+            _cache[5] || (_cache[5] = _createTextVNode("思齐收垃圾 ", -1)),
             _createVNode(_component_v_chip, {
               size: "x-small",
               variant: "tonal",
@@ -194,7 +219,7 @@ return (_ctx, _cache) => {
               _: 1
             }, 8, ["color"])
           ]),
-          _cache[5] || (_cache[5] = _createElementVNode("p", null, "沙滩清理与每日搬砖", -1))
+          _cache[6] || (_cache[6] = _createElementVNode("p", null, "沙滩清理与每日搬砖", -1))
         ])
       ]),
       _createElementVNode("div", _hoisted_5, [
@@ -211,7 +236,7 @@ return (_ctx, _cache) => {
               icon: "mdi-refresh",
               size: "18"
             }),
-            _cache[6] || (_cache[6] = _createElementVNode("span", { class: "sq-button-label" }, "刷新", -1))
+            _cache[7] || (_cache[7] = _createElementVNode("span", { class: "sq-button-label" }, "刷新", -1))
           ]),
           _: 1
         }, 8, ["loading"]),
@@ -226,7 +251,7 @@ return (_ctx, _cache) => {
               icon: "mdi-cog-outline",
               size: "18"
             }),
-            _cache[7] || (_cache[7] = _createElementVNode("span", { class: "sq-button-label" }, "配置", -1))
+            _cache[8] || (_cache[8] = _createElementVNode("span", { class: "sq-button-label" }, "配置", -1))
           ]),
           _: 1
         }),
@@ -269,7 +294,7 @@ return (_ctx, _cache) => {
           variant: "tonal",
           density: "compact"
         }, {
-          default: _withCtx(() => [...(_cache[8] || (_cache[8] = [
+          default: _withCtx(() => [...(_cache[9] || (_cache[9] = [
             _createTextVNode("Cookie 已失效，自动任务已暂停。请更新配置后再运行。", -1)
           ]))]),
           _: 1
@@ -310,7 +335,7 @@ return (_ctx, _cache) => {
             icon: "mdi-calendar-clock-outline",
             size: "18"
           }),
-          _cache[9] || (_cache[9] = _createTextVNode("任务状态", -1))
+          _cache[10] || (_cache[10] = _createTextVNode("任务状态", -1))
         ]),
         _createVNode(_component_v_btn, {
           color: "#27865d",
@@ -321,7 +346,7 @@ return (_ctx, _cache) => {
           "prepend-icon": "mdi-play",
           onClick: runOnce
         }, {
-          default: _withCtx(() => [...(_cache[10] || (_cache[10] = [
+          default: _withCtx(() => [...(_cache[11] || (_cache[11] = [
             _createTextVNode("运行一次", -1)
           ]))]),
           _: 1
@@ -335,7 +360,7 @@ return (_ctx, _cache) => {
               color: "#27865d",
               size: "20"
             }),
-            _cache[11] || (_cache[11] = _createElementVNode("h4", null, "沙滩清理", -1)),
+            _cache[12] || (_cache[12] = _createElementVNode("h4", null, "沙滩清理", -1)),
             _createVNode(_component_v_chip, {
               size: "x-small",
               variant: "tonal"
@@ -348,7 +373,7 @@ return (_ctx, _cache) => {
           ]),
           _createElementVNode("p", _hoisted_13, _toDisplayString(stats.value.clean_result || '暂无执行记录'), 1),
           _createElementVNode("div", _hoisted_14, [
-            _cache[12] || (_cache[12] = _createElementVNode("span", null, "下次执行时间", -1)),
+            _cache[13] || (_cache[13] = _createElementVNode("span", null, "下次执行时间", -1)),
             _createElementVNode("strong", null, _toDisplayString(view.value.beach_next || '—'), 1)
           ])
         ]),
@@ -359,7 +384,7 @@ return (_ctx, _cache) => {
               color: "#b66b2a",
               size: "20"
             }),
-            _cache[13] || (_cache[13] = _createElementVNode("h4", null, "每日搬砖", -1)),
+            _cache[14] || (_cache[14] = _createElementVNode("h4", null, "每日搬砖", -1)),
             _createVNode(_component_v_chip, {
               size: "x-small",
               variant: "tonal",
@@ -373,7 +398,7 @@ return (_ctx, _cache) => {
           ]),
           _createElementVNode("p", _hoisted_17, _toDisplayString(view.value.brick_today_result || '今日暂无成功搬砖记录'), 1),
           _createElementVNode("div", _hoisted_18, [
-            _cache[14] || (_cache[14] = _createElementVNode("span", null, "下次执行时间", -1)),
+            _cache[15] || (_cache[15] = _createElementVNode("span", null, "下次执行时间", -1)),
             _createElementVNode("strong", null, _toDisplayString(view.value.brick_next || '—'), 1)
           ])
         ]),
@@ -384,7 +409,7 @@ return (_ctx, _cache) => {
               color: "#8e44ad",
               size: "20"
             }),
-            _cache[16] || (_cache[16] = _createElementVNode("h4", null, "自动炼造魔丸", -1)),
+            _cache[17] || (_cache[17] = _createElementVNode("h4", null, "自动炼造魔丸", -1)),
             _createVNode(_component_v_chip, {
               size: "x-small",
               variant: "tonal",
@@ -404,7 +429,7 @@ return (_ctx, _cache) => {
               "prepend-icon": "mdi-flask-outline",
               onClick: runCraft
             }, {
-              default: _withCtx(() => [...(_cache[15] || (_cache[15] = [
+              default: _withCtx(() => [...(_cache[16] || (_cache[16] = [
                 _createTextVNode("运行炼造", -1)
               ]))]),
               _: 1
@@ -412,16 +437,69 @@ return (_ctx, _cache) => {
           ]),
           _createElementVNode("p", _hoisted_21, _toDisplayString(view.value.craft_result || '今日未执行炼造'), 1),
           _createElementVNode("div", _hoisted_22, [
-            _cache[17] || (_cache[17] = _createElementVNode("span", null, "炼造设置", -1)),
+            _cache[18] || (_cache[18] = _createElementVNode("span", null, "炼造设置", -1)),
             _createElementVNode("strong", null, _toDisplayString(view.value.auto_craft ? `${view.value.craft_quantity || 25}颗/批${view.value.craft_until_exhausted ? '，持续到材料不足' : ''}` : '—'), 1)
+          ])
+        ]),
+        _createElementVNode("article", _hoisted_23, [
+          _createElementVNode("div", _hoisted_24, [
+            _createVNode(_component_v_icon, {
+              icon: "mdi-cash-sync",
+              color: "#b66b2a",
+              size: "20"
+            }),
+            _cache[19] || (_cache[19] = _createElementVNode("h4", null, "卖魔丸", -1)),
+            _createVNode(_component_v_chip, {
+              size: "x-small",
+              variant: "tonal",
+              color: view.value.auto_exchange ? '#b66b2a' : undefined
+            }, {
+              default: _withCtx(() => [
+                _createTextVNode(_toDisplayString(view.value.auto_exchange ? '已开启定时' : '手动可用'), 1)
+              ]),
+              _: 1
+            }, 8, ["color"])
+          ]),
+          _createElementVNode("div", _hoisted_25, [
+            _createVNode(_component_v_text_field, {
+              modelValue: exchangeQuantity.value,
+              "onUpdate:modelValue": _cache[3] || (_cache[3] = $event => ((exchangeQuantity).value = $event)),
+              modelModifiers: { number: true },
+              label: "出售数量",
+              type: "number",
+              min: "1",
+              max: "100",
+              density: "compact",
+              variant: "outlined",
+              "hide-details": ""
+            }, null, 8, ["modelValue"]),
+            _createVNode(_component_v_btn, {
+              color: "#b66b2a",
+              variant: "tonal",
+              size: "small",
+              loading: exchangeStarting.value,
+              disabled: !loaded.value || exchangeStarting.value || view.value.running,
+              "prepend-icon": "mdi-cash-fast",
+              onClick: runExchange
+            }, {
+              default: _withCtx(() => [...(_cache[20] || (_cache[20] = [
+                _createTextVNode("一键卖出", -1)
+              ]))]),
+              _: 1
+            }, 8, ["loading", "disabled"])
+          ]),
+          _createElementVNode("p", _hoisted_26, _toDisplayString(view.value.exchange_result || '尚未执行卖魔丸'), 1),
+          _createElementVNode("div", _hoisted_27, [
+            _cache[21] || (_cache[21] = _createElementVNode("span", null, "定时设置", -1)),
+            _createElementVNode("strong", null, _toDisplayString(view.value.auto_exchange ? `${view.value.exchange_cron}，每次${view.value.exchange_quantity || 100}颗` : '定时未开启'), 1)
           ])
         ])
       ])
     ]),
-    _createElementVNode("section", _hoisted_23, [
+    _createElementVNode("section", _hoisted_28, [
       _createVNode(_component_v_tabs, {
         modelValue: tab.value,
-        "onUpdate:modelValue": _cache[3] || (_cache[3] = $event => ((tab).value = $event)),
+        "onUpdate:modelValue": _cache[4] || (_cache[4] = $event => ((tab).value = $event)),
         color: "#27865d",
         density: "compact",
         class: "sq-tabs"
@@ -434,7 +512,7 @@ return (_ctx, _cache) => {
                 size: "18",
                 class: "mr-2"
               }),
-              _cache[18] || (_cache[18] = _createTextVNode("物品库存", -1))
+              _cache[22] || (_cache[22] = _createTextVNode("物品库存", -1))
             ]),
             _: 1
           }),
@@ -445,7 +523,7 @@ return (_ctx, _cache) => {
                 size: "18",
                 class: "mr-2"
               }),
-              _cache[19] || (_cache[19] = _createTextVNode("执行记录", -1))
+              _cache[23] || (_cache[23] = _createTextVNode("执行记录", -1))
             ]),
             _: 1
           })
@@ -453,10 +531,10 @@ return (_ctx, _cache) => {
         _: 1
       }, 8, ["modelValue"]),
       (tab.value === 'inventory')
-        ? (_openBlock(), _createElementBlock("div", _hoisted_24, [
-            _createElementVNode("p", _hoisted_25, _toDisplayString(stockNote.value), 1),
+        ? (_openBlock(), _createElementBlock("div", _hoisted_29, [
+            _createElementVNode("p", _hoisted_30, _toDisplayString(stockNote.value), 1),
             (items.value.length)
-              ? (_openBlock(), _createElementBlock("div", _hoisted_26, [
+              ? (_openBlock(), _createElementBlock("div", _hoisted_31, [
                   (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(items.value, (item) => {
                     return (_openBlock(), _createElementBlock("div", {
                       key: item.name,
@@ -472,7 +550,7 @@ return (_ctx, _cache) => {
                     ]))
                   }), 128))
                 ]))
-              : (_openBlock(), _createElementBlock("div", _hoisted_27, [
+              : (_openBlock(), _createElementBlock("div", _hoisted_32, [
                   _createVNode(_component_v_icon, {
                     icon: "mdi-package-variant",
                     size: "32"
@@ -480,26 +558,27 @@ return (_ctx, _cache) => {
                   _createElementVNode("p", null, _toDisplayString(loaded.value ? '暂无库存数据，运行任务后自动更新' : '正在读取库存'), 1)
                 ]))
           ]))
-        : (_openBlock(), _createElementBlock("div", _hoisted_28, [
+        : (_openBlock(), _createElementBlock("div", _hoisted_33, [
             _createVNode(_component_v_table, {
               density: "compact",
               hover: ""
             }, {
               default: _withCtx(() => [
-                _cache[20] || (_cache[20] = _createElementVNode("thead", null, [
+                _cache[24] || (_cache[24] = _createElementVNode("thead", null, [
                   _createElementVNode("tr", null, [
                     _createElementVNode("th", null, "执行时间"),
-                    _createElementVNode("th", null, "清理 / 搬砖"),
+                    _createElementVNode("th", null, "清理 / 搬砖 / 卖魔丸"),
                     _createElementVNode("th", null, "状态")
                   ])
                 ], -1)),
                 _createElementVNode("tbody", null, [
                   (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(history.value, (record, index) => {
                     return (_openBlock(), _createElementBlock("tr", { key: index }, [
-                      _createElementVNode("td", _hoisted_29, _toDisplayString(formatTime(record.time)), 1),
+                      _createElementVNode("td", _hoisted_34, _toDisplayString(formatTime(record.time)), 1),
                       _createElementVNode("td", null, [
                         _createElementVNode("p", null, "清理：" + _toDisplayString(record.clean?.message || '未记录'), 1),
-                        _createElementVNode("p", null, "搬砖：" + _toDisplayString(record.brick?.message || '未记录'), 1)
+                        _createElementVNode("p", null, "搬砖：" + _toDisplayString(record.brick?.message || '未记录'), 1),
+                        _createElementVNode("p", null, "卖魔丸：" + _toDisplayString(record.exchange?.message || '未记录'), 1)
                       ]),
                       _createElementVNode("td", null, [
                         _createVNode(_component_v_chip, {
@@ -520,19 +599,19 @@ return (_ctx, _cache) => {
               _: 1
             }),
             (!history.value.length)
-              ? (_openBlock(), _createElementBlock("p", _hoisted_30, "暂无执行记录"))
+              ? (_openBlock(), _createElementBlock("p", _hoisted_35, "暂无执行记录"))
               : _createCommentVNode("", true)
           ]))
     ]),
-    _createElementVNode("footer", _hoisted_31, [
+    _createElementVNode("footer", _hoisted_36, [
       _createElementVNode("span", null, _toDisplayString(view.value.running ? '任务运行中，结果将自动更新' : '等待期间不访问站点'), 1),
-      _createElementVNode("span", null, "v" + _toDisplayString(view.value.version || '2.6.2') + " · xchenya", 1)
+      _createElementVNode("span", null, "v" + _toDisplayString(view.value.version || '2.7.0') + " · xchenya", 1)
     ])
   ]))
 }
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-ac2d479f"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-6e6e89ea"]]);
 
 export { Page as default };

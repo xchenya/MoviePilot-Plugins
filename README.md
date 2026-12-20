@@ -16,7 +16,7 @@ xchenya 的 [MoviePilot](https://github.com/jxxghp/MoviePilot) 第三方插件�
 | [空论坛掷骰子（拟人）V3](./plugins.v3/hdskydicebetnatural/README.md) | `plugins.v3/hdskydicebetnatural` | `2.5.0` | 配置页 UID/邮箱/验证码直接登录；Token 自动续期；独立观影券核验 |
 | [癫影自动签到](./plugins.v3/dian115sign/README.md) | `plugins.v3/dian115sign` | `2.0.6` | V3 测试版；普通签已实测 |
 | [憨憨保种区管家 V3](./plugins.v3/hhclubbutler/README.md) | `plugins.v3/hhclubbutler` | `3.0.14` | 自定义标签、上传/下载单任务限速及 MP 代理开关；待真实联调 |
-| [思齐自动收垃圾 V3](./plugins.v3/siqicleanbeach/README.md) | `plugins.v3/siqicleanbeach` | `2.6.2` | 补充清理、搬砖、炼造和库存请求的详细日志，保留每日50块补做及结果保护 |
+| [思齐自动收垃圾 V3](./plugins.v3/siqicleanbeach/README.md) | `plugins.v3/siqicleanbeach` | `2.7.0` | 新增定时卖魔丸和状态页手动出售，单次最多100颗并核对库存 |
 | [思齐魔丸重启人生](./plugins.v3/siqimowanlife/README.md) | `plugins.v3/siqimowanlife` | `1.0.1` | 修复批量运行只执行一局和任务结束 AttributeError；默认每天09:00，补充每局事件与收益日志 |
 | [思齐农场 V3](./plugins.v3/siqifram/README.md) | `plugins.v3/siqifram` | `2.2.5` | 独立偷菜巡检、配置保存不等待站点读取、可设每轮目标刷新次数；待宿主及站点联调 |
 

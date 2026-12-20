@@ -35,7 +35,7 @@ def _plugin_class() -> ast.ClassDef:
 
 
 def _config_models():
-    names = {"ActionResponse", "StatsResponse", "CleanBeachConfig", "ConfigResponse"}
+    names = {"ActionResponse", "StatsResponse", "ExchangeRequest", "CleanBeachConfig", "ConfigResponse"}
     body = [node for node in ast.parse(_source()).body
             if isinstance(node, ast.ClassDef) and node.name in names]
     namespace = dict(BaseModel=BaseModel, ConfigDict=ConfigDict, Field=Field,
@@ -94,12 +94,27 @@ def test_v3_metadata_and_source_license():
     }
     market = json.loads((ROOT / "package.v3.json").read_text(encoding="utf-8"))
     entry = market["SiQiCleanBeach"]
-    assert attrs["plugin_version"] == entry["version"] == "2.6.2"
+    assert attrs["plugin_version"] == entry["version"] == "2.7.0"
     assert entry["system_version"] == ">=3.0.0"
     assert entry["release"] is True
     assert attrs["plugin_author"] == entry["author"] == "xchenya"
     assert attrs["author_url"] == entry["author_url"] == "https://github.com/xchenya"
     assert "GPL-3.0" in _source()
+
+
+def test_exchange_config_and_protocol_contract():
+    models = _config_models()
+    config = models["CleanBeachConfig"]()
+    assert config.auto_exchange is False
+    assert config.exchange_quantity == 100
+    assert config.exchange_cron == "0 9 * * *"
+    request = models["ExchangeRequest"](quantity=100)
+    assert request.quantity == 100
+    with pytest.raises(ValueError):
+        models["ExchangeRequest"](quantity=101)
+    source = _source()
+    assert '"exchange_points"' in source
+    assert '"/exchange"' in source
 
 
 def test_sdk_and_security_contracts():
@@ -114,8 +129,8 @@ def test_sdk_and_security_contracts():
     assert "class StatsResponse(BaseModel)" in source
     api = ast.get_source_segment(source, _method("get_api"))
     assert api is not None
-    assert api.count('"response_model"') == 7
-    assert api.count('"auth": "bear"') == 7
+    assert api.count('"response_model"') == 8
+    assert api.count('"auth": "bear"') == 8
     assert '"methods": ["POST"]' in api
 
 

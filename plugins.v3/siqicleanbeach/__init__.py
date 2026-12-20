@@ -38,6 +38,10 @@ class StatsResponse(BaseModel):
     data: Dict[str, Any] = Field(default_factory=dict)
 
 
+class ExchangeRequest(BaseModel):
+    quantity: int = Field(default=1, ge=1, le=100)
+
+
 class CleanBeachConfig(BaseModel):
     """公开配置只接受设置字段，禁止客户端写入运行缓存。"""
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -48,6 +52,9 @@ class CleanBeachConfig(BaseModel):
     auto_craft: bool = False
     craft_quantity: int = Field(default=25, ge=1, le=25)
     craft_until_exhausted: bool = False
+    auto_exchange: bool = False
+    exchange_quantity: int = Field(default=100, ge=1, le=100)
+    exchange_cron: str = "0 9 * * *"
     cookie: str = ""
     schedule_mode: Literal["auto", "cron", "interval"] = "auto"
     cron: str = "1 */2 * * *"
@@ -56,14 +63,14 @@ class CleanBeachConfig(BaseModel):
     brick_retry_limit: int = Field(default=1, ge=0, le=10)
     run_once: bool = False
 
-    @field_validator("cron", "brick_cron")
+    @field_validator("cron", "brick_cron", "exchange_cron")
     @classmethod
     def validate_cron(cls, value, info):
         value = value.strip()
         if value:
             CronTrigger.from_crontab(value)
-        elif info.field_name == "cron":
-            raise ValueError("清理 Cron 不能为空")
+        elif info.field_name in {"cron", "exchange_cron"}:
+            raise ValueError("Cron 不能为空")
         return value
 
 
@@ -73,9 +80,9 @@ class ConfigResponse(ActionResponse):
 
 class SiQiCleanBeach(_PluginBase):
     plugin_name = "思齐自动收垃圾"
-    plugin_desc = "自动清理沙滩、每日搬砖和手动触发的魔丸炼造，支持站点冷却或固定时间。"
+    plugin_desc = "自动清理沙滩、每日搬砖、魔丸炼造和定时出售，支持站点冷却、Cron与手动操作。"
     plugin_icon = "https://raw.githubusercontent.com/jxxghp/MoviePilot-Plugins/main/icons/Moviepilot_A.png"
-    plugin_version = "2.6.2"
+    plugin_version = "2.7.0"
     plugin_author = "xchenya"
     author_url = "https://github.com/xchenya"
     plugin_config_prefix = "siqicleanbeach_"
@@ -162,6 +169,9 @@ class SiQiCleanBeach(_PluginBase):
         self._auto_craft = False
         self._craft_quantity = 25
         self._craft_until_exhausted = False
+        self._auto_exchange = False
+        self._exchange_quantity = 100
+        self._exchange_cron = "0 9 * * *"
         self._brick_cron = ""
         self._brick_cron_error = ""
         self._brick_retry_limit = 1
@@ -205,6 +215,13 @@ class SiQiCleanBeach(_PluginBase):
         self._auto_craft = bool(config.get("auto_craft", False))
         self._craft_quantity = min(25, self.__safe_int(config.get("craft_quantity"), 25, min_value=1))
         self._craft_until_exhausted = bool(config.get("craft_until_exhausted", False))
+        self._auto_exchange = bool(config.get("auto_exchange", False))
+        self._exchange_quantity = min(100, self.__safe_int(config.get("exchange_quantity"), 100, min_value=1))
+        self._exchange_cron = str(config.get("exchange_cron") or "0 9 * * *").strip()
+        try:
+            CronTrigger.from_crontab(self._exchange_cron)
+        except (TypeError, ValueError):
+            self._exchange_cron = "0 9 * * *"
         self._brick_cron = str(config.get("brick_cron") or "").strip()
         self._brick_cron_error = ""
         self._brick_retry_limit = min(10, self.__safe_int(config.get("brick_retry_limit"), 1, min_value=0))
@@ -261,6 +278,9 @@ class SiQiCleanBeach(_PluginBase):
                 "auto_craft": self._auto_craft,
                 "craft_quantity": self._craft_quantity,
                 "craft_until_exhausted": self._craft_until_exhausted,
+                "auto_exchange": self._auto_exchange,
+                "exchange_quantity": self._exchange_quantity,
+                "exchange_cron": self._exchange_cron,
                 "brick_cron": self._brick_cron,
                 "brick_retry_limit": self._brick_retry_limit,
                 "cookie": self._cookie,
@@ -315,6 +335,15 @@ class SiQiCleanBeach(_PluginBase):
                 "response_model": ActionResponse
             },
             {
+                "path": "/exchange",
+                "endpoint": self.run_exchange_api,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "立即出售魔丸",
+                "description": "按指定数量出售魔丸，单次最多100颗，并在写入前后核对库存。",
+                "response_model": ActionResponse
+            },
+            {
                 "path": "/stats",
                 "endpoint": self.get_stats_api,
                 "methods": ["GET"],
@@ -338,20 +367,37 @@ class SiQiCleanBeach(_PluginBase):
         if not self._enabled:
             return []
 
+        services = []
+        if self._auto_exchange:
+            try:
+                exchange_trigger = CronTrigger.from_crontab(
+                    self._exchange_cron, timezone=ZoneInfo(settings.TZ)
+                )
+                services.append({
+                    "id": "SiQiCleanBeach.Exchange",
+                    "name": "思齐定时卖魔丸",
+                    "trigger": exchange_trigger,
+                    "func": self.run_exchange_task,
+                    "kwargs": {"scheduled": True},
+                })
+            except (TypeError, ValueError):
+                logger.warning(f"卖魔丸 Cron 无效：{self._exchange_cron}")
+
         if self._schedule_mode == "auto":
-            return []  # 自动模式自行安排一次性到期任务，避免重复注册周期任务。
+            return services  # 自动模式自行安排一次性清理任务，卖魔丸仍使用独立 Cron。
 
         if self._schedule_mode == "interval":
             try:
                 trigger = IntervalTrigger(minutes=self._interval_minutes)
                 logger.info(f"使用间隔触发器：每{self._interval_minutes}分钟执行一次")
-                return [{
+                services.append({
                     "id": "SiQiCleanBeach",
                     "name": "思齐自动收垃圾",
                     "trigger": trigger,
                     "func": self.run_clean_task,
                     "kwargs": {"scheduled": True}
-                }]
+                })
+                return services
             except Exception as e:
                 logger.warning(f"间隔触发器创建失败：{e}")
                 return []
@@ -361,13 +407,14 @@ class SiQiCleanBeach(_PluginBase):
             try:
                 trigger = CronTrigger.from_crontab(self._cron)
                 logger.info(f"使用Cron触发器：{self._cron}")
-                return [{
+                services.append({
                     "id": "SiQiCleanBeach",
                     "name": "思齐自动收垃圾",
                     "trigger": trigger,
                     "func": self.run_clean_task,
                     "kwargs": {"scheduled": True}
-                }]
+                })
+                return services
             except ValueError as e:
                 logger.warning(f"Cron配置无效：{e}")
                 return []
@@ -515,6 +562,154 @@ class SiQiCleanBeach(_PluginBase):
             return {"success": False, "message": "无法启动炼造任务，请检查日志"}
         return {"success": True, "message": "炼造任务已启动，完成后可刷新查看结果"}
 
+    def _queue_exchange_run(self, quantity: int) -> bool:
+        if not self._lock.acquire(blocking=False):
+            return False
+        try:
+            self._stop_event.clear()
+            threading.Thread(
+                target=self.run_exchange_task,
+                kwargs={"reserved": True, "quantity": quantity},
+                daemon=True,
+            ).start()
+        except Exception:
+            self._lock.release()
+            raise
+        return True
+
+    def run_exchange_api(self, request: ExchangeRequest) -> Dict[str, Any]:
+        quantity = min(100, max(1, int(request.quantity)))
+        try:
+            if not self._queue_exchange_run(quantity):
+                return {"success": False, "message": "已有任务正在执行"}
+        except Exception as exc:
+            logger.exception("启动魔丸出售失败")
+            return {"success": False, "message": f"无法启动出售任务：{exc.__class__.__name__}"}
+        return {"success": True, "message": f"已启动出售{quantity}颗魔丸，完成后可刷新查看结果"}
+
+    def run_exchange_task(self, reserved: bool = False, scheduled: bool = False,
+                          quantity: Optional[int] = None) -> Dict[str, Any]:
+        with self._schedule_lock:
+            if scheduled and (not self._enabled or not self._auto_exchange or self._auth_blocked):
+                return {"status": "disabled", "message": "定时卖魔丸未启用或已暂停"}
+            if not reserved and not self._lock.acquire(blocking=False):
+                return {"status": "running", "message": "已有任务正在执行"}
+            if not reserved:
+                self._stop_event.clear()
+
+        requested = min(100, max(1, int(quantity or self._exchange_quantity)))
+        exchange = {"success": False, "quantity": 0, "points_gained": 0,
+                    "message": "缺少有效 Cookie"}
+        before_pills = None
+        after_pills = None
+        refreshed = False
+        try:
+            cookie = (self._cookie or self.__get_site_cookie() or "").strip()
+            if cookie and "c_secure_pass=" in cookie:
+                self._session = requests.Session()
+                before = self.__fetch_inventory(cookie)
+                if before is not None:
+                    self._inventory = before
+                    self._stats["last_update"] = time.time()
+                    refreshed = True
+                    before_pills = self.__inventory_count(before, "魔丸")
+                    actual = min(requested, before_pills, 100)
+                    if actual <= 0:
+                        exchange = {"success": True, "skipped": True, "quantity": 0,
+                                    "points_gained": 0, "message": "魔丸不足，跳过出售"}
+                    else:
+                        response = self.__request_action(cookie, "exchange_points", {"quantity": actual})
+                        if response.get("timeout") or response.get("network_error"):
+                            after = self.__fetch_inventory(cookie)
+                            if after is not None:
+                                self._inventory = after
+                                after_pills = self.__inventory_count(after, "魔丸")
+                            if after_pills is not None and before_pills - after_pills == actual:
+                                exchange = {"success": True, "recovered": True, "quantity": actual,
+                                            "points_gained": self.__safe_int(response.get("points_gained"), actual * 1000),
+                                            "message": "出售请求结果不明，库存核对确认成功"}
+                            else:
+                                exchange = {"success": False, "uncertain": True, "quantity": actual,
+                                            "message": "出售请求结果不明，库存未能核对，已停止重试"}
+                        elif not response.get("success"):
+                            exchange = {"success": False, "auth_failed": response.get("auth_failed", False),
+                                        "quantity": actual, "message": response.get("message", "出售失败")}
+                        else:
+                            after = self.__fetch_inventory(cookie)
+                            if after is not None:
+                                self._inventory = after
+                                after_pills = self.__inventory_count(after, "魔丸")
+                            points = self.__safe_int(response.get("points_gained"), actual * 1000)
+                            if after_pills is None or before_pills - after_pills != actual:
+                                exchange = {"success": False, "uncertain": True, "quantity": actual,
+                                            "points_gained": points,
+                                            "message": "出售回执成功但库存核对不一致，已停止后续出售"}
+                            else:
+                                exchange = {"success": True, "quantity": actual,
+                                            "points_gained": points,
+                                            "message": response.get("message") or f"已出售{actual}颗魔丸"}
+                elif self._inventory_auth_failed:
+                    exchange = {"success": False, "auth_failed": True, "quantity": 0,
+                                "message": "Cookie失效，请重新登录"}
+                else:
+                    exchange = {"success": False, "quantity": 0,
+                                "message": "库存读取失败，未发送出售请求"}
+
+            status = "auth_failed" if exchange.get("auth_failed") else (
+                "partial" if exchange.get("uncertain") else (
+                    "completed" if exchange.get("success") else "failed"
+                )
+            )
+            message = (f"卖魔丸：{exchange.get('message', '未知')}；"
+                       f"本次{exchange.get('quantity', 0)}颗，获得{exchange.get('points_gained', 0)}魔力；"
+                       f"库存{'已刷新' if refreshed else '未刷新'}")
+            self._stats.update(
+                exchange_result=message,
+                exchange_last_run=time.time(),
+                exchange_points=exchange.get("points_gained", 0),
+                exchange_quantity=exchange.get("quantity", 0),
+                last_result=message,
+                last_run=time.time(),
+                inventory_refreshed=refreshed,
+                total_items_count=sum(item.get("count", 0) for item in self._inventory.values()),
+            )
+            result = self.__new_result(status=status, message=message)
+            result["data"] = {
+                "exchange": exchange,
+                "before_pills": before_pills,
+                "after_pills": after_pills,
+                "inventory_refreshed": refreshed,
+            }
+            history = self._stats.get("history", [])
+            history.append({"time": result["timestamp"], "result": message, "status": status,
+                            "clean": {"message": "未执行"}, "brick": {"message": "未执行"},
+                            "craft": {"message": "未执行"}, "exchange": exchange,
+                            **result["data"]})
+            self._stats["history"] = history[-20:]
+            logger.info(f"思齐卖魔丸任务结束：状态={status}，{message}，出售前={before_pills if before_pills is not None else '未知'}，出售后={after_pills if after_pills is not None else '未知'}")
+            self.__finish_task(result, notify=True)
+            return result
+        except Exception:
+            logger.exception("思齐卖魔丸任务异常")
+            result = self.__new_result(status="error", message="卖魔丸任务异常，请检查日志")
+            self.__finish_task(result, notify=True)
+            return result
+        finally:
+            try:
+                if self._session is not None:
+                    self._session.close()
+            finally:
+                self._session = None
+                self._lock.release()
+
+    @staticmethod
+    def __inventory_count(inventory: Dict[str, Dict[str, Any]], name: str) -> int:
+        item = inventory.get(name, {}) if isinstance(inventory, dict) else {}
+        value = item.get("count") if isinstance(item, dict) else item
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            return 0
+        return value
+
     def run_craft_task(self, reserved: bool = False) -> Dict[str, Any]:
         with self._schedule_lock:
             if not reserved and not self._lock.acquire(blocking=False):
@@ -575,6 +770,9 @@ class SiQiCleanBeach(_PluginBase):
             "auto_brick": self._auto_brick, "auto_craft": self._auto_craft,
             "craft_quantity": self._craft_quantity,
             "craft_until_exhausted": self._craft_until_exhausted, "cookie": self._cookie,
+            "auto_exchange": self._auto_exchange,
+            "exchange_quantity": self._exchange_quantity,
+            "exchange_cron": self._exchange_cron,
             "schedule_mode": self._schedule_mode, "cron": self._cron,
             "interval_minutes": self._interval_minutes, "brick_cron": self._brick_cron,
             "brick_retry_limit": self._brick_retry_limit, "run_once": False,
@@ -610,8 +808,15 @@ class SiQiCleanBeach(_PluginBase):
                     f"每{self._interval_minutes}分钟" if self._schedule_mode == "interval" else
                     f"Cron: {self._cron}")
         last_result = self._stats.get("last_result", "-")
-        if "clean_result" in self._stats and "brick_result" in self._stats:
-            last_result = f"清理：{self._stats['clean_result']}；搬砖：{self._stats['brick_result']}"
+        result_parts = []
+        if "clean_result" in self._stats:
+            result_parts.append(f"清理：{self._stats['clean_result']}")
+        if "brick_result" in self._stats:
+            result_parts.append(f"搬砖：{self._stats['brick_result']}")
+        if "exchange_result" in self._stats:
+            result_parts.append(f"卖魔丸：{self._stats['exchange_result']}")
+        if result_parts:
+            last_result = "；".join(result_parts)
         reset_at = self._stats.get("brick_day_reset_at")
         daily_bricks = self._stats.get("daily_bricks") if self.__valid_due(reset_at) and time.time() < reset_at else None
         return {
@@ -629,6 +834,12 @@ class SiQiCleanBeach(_PluginBase):
                     "craft_quantity": self._craft_quantity,
                     "craft_until_exhausted": self._craft_until_exhausted,
                     "craft_result": self._stats.get("craft_result", "今日未执行炼造"),
+                    "auto_exchange": self._auto_exchange,
+                    "exchange_quantity": self._exchange_quantity,
+                    "exchange_cron": self._exchange_cron,
+                    "exchange_next": self.__exchange_next_text() if self._auto_exchange else "未开启",
+                    "exchange_result": self._stats.get("exchange_result", "今日未执行卖魔丸"),
+                    "exchange_points": self._stats.get("exchange_points", 0),
                     "auth_blocked": self._auth_blocked,
                     "version": self.plugin_version, "timezone": settings.TZ,
                     "daily_bricks": daily_bricks,
@@ -678,6 +889,15 @@ class SiQiCleanBeach(_PluginBase):
             return f"{local_due:%Y-%m-%d %H:%M:%S}（约{remaining // 3600}:{remaining // 60 % 60:02d}:{remaining % 60:02d}）"
         except (ValueError, OverflowError, OSError):
             return "时间异常，等待重新同步"
+
+    def __exchange_next_text(self) -> str:
+        try:
+            trigger = CronTrigger.from_crontab(self._exchange_cron, timezone=ZoneInfo(settings.TZ))
+            now = datetime.now(ZoneInfo(settings.TZ))
+            next_fire = trigger.get_next_fire_time(None, now)
+            return next_fire.strftime("%Y-%m-%d %H:%M") if next_fire else "等待下一次调度"
+        except (TypeError, ValueError, AttributeError):
+            return "卖魔丸 Cron 无效"
 
     def run_clean_task(self, reserved: bool = False, scheduled: bool = False,
                        generation: Optional[int] = None, brick_only: bool = False) -> Dict[str, Any]:
@@ -907,7 +1127,8 @@ class SiQiCleanBeach(_PluginBase):
                 data["message"] = message or "服务端业务失败"
             result_detail = [f"success={data.get('success')}", f"message={data.get('message') or '无'}"]
             for key, label in (("daily_bricks", "今日搬砖"), ("bricks_moved", "本次搬砖"),
-                               ("collected", "收集数量"), ("trash", "垃圾数量"), ("crafted", "炼造数量")):
+                               ("collected", "收集数量"), ("trash", "垃圾数量"), ("crafted", "炼造数量"),
+                               ("points_gained", "获得魔力")):
                 if key in data:
                     result_detail.append(f"{label}={data.get(key)}")
             logger.info(f"思齐请求结束：action={action}，HTTP 200，{'，'.join(result_detail)}，耗时{time.monotonic() - started:.2f}秒")
@@ -1306,6 +1527,9 @@ class SiQiCleanBeach(_PluginBase):
                 "auto_craft": self._auto_craft,
                 "craft_quantity": self._craft_quantity,
                 "craft_until_exhausted": self._craft_until_exhausted,
+                "auto_exchange": self._auto_exchange,
+                "exchange_quantity": self._exchange_quantity,
+                "exchange_cron": self._exchange_cron,
                 "brick_cron": self._brick_cron,
                 "brick_retry_limit": self._brick_retry_limit,
                 "cookie": self._cookie,
@@ -1339,6 +1563,9 @@ class SiQiCleanBeach(_PluginBase):
                 text += f"\n\n🗑️ 收集垃圾：{data['trash']} 个"
             if data.get("total_count"):
                 text += f"\n📦 当前物品总数：{data['total_count']:,} 个"
+            if data.get("exchange"):
+                exchange = data["exchange"]
+                text += f"\n💰 卖出魔丸：{exchange.get('quantity', 0)} 颗，获得 {exchange.get('points_gained', 0)} 魔力"
 
         total_count = sum(item.get("count", 0) for item in self._inventory.values())
         text += f"\n\n📊 物品种类：{len(self._inventory)} 种"
@@ -1347,6 +1574,8 @@ class SiQiCleanBeach(_PluginBase):
             text += f"\n🏖️ 沙滩下次执行时间：{self.__due_text('beach_due_at', compact=True)}"
         if self._auto_brick and (self._schedule_mode == "auto" or self._brick_cron):
             text += f"\n🧱 搬砖下次执行时间：{self.__due_text('brick_due_at', compact=True)}"
+        if self._auto_exchange:
+            text += f"\n💰 卖魔丸下次执行时间：{self.__exchange_next_text()}"
 
         self.post_message(
             mtype=NotificationType.Plugin,

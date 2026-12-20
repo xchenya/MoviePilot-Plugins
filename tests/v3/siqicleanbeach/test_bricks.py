@@ -364,7 +364,7 @@ def test_vue_contract_returns_cached_data_and_private_settings_separately(plugin
     monkeypatch.setattr(requests, "post", Mock(side_effect=AssertionError("No site writes")))
     plugin._stats.update(brick_uncertain_reset="server-day", daily_bricks=12)
     plugin._inventory = {"砖块": {"count": 23}}
-    assert plugin.get_render_mode() == ("vue", "dist/assets-v2.6.2")
+    assert plugin.get_render_mode() == ("vue", "dist/assets-v2.7.0")
     assert plugin.get_page() == []
     form, config = plugin.get_form()
     assert form is None and config == plugin.get_config_api()

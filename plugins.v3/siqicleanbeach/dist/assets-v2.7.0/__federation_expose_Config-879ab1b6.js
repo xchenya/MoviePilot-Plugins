@@ -1,7 +1,7 @@
 import { importShared } from './__federation_fn_import-054b33c3.js';
 import { _ as _export_sfc } from './_plugin-vue_export-helper-c4c0bc37.js';
 
-const style_css_vue_type_style_index_0_src_185ab6bb_scoped_185ab6bb_lang = '';
+const style_css_vue_type_style_index_0_src_db91c3f3_scoped_db91c3f3_lang = '';
 
 const {resolveComponent:_resolveComponent,createVNode:_createVNode,createElementVNode:_createElementVNode,withCtx:_withCtx,createTextVNode:_createTextVNode,toDisplayString:_toDisplayString,openBlock:_openBlock,createBlock:_createBlock,createCommentVNode:_createCommentVNode,renderList:_renderList,Fragment:_Fragment,createElementBlock:_createElementBlock,normalizeClass:_normalizeClass,normalizeStyle:_normalizeStyle} = await importShared('vue');
 
@@ -35,7 +35,10 @@ const _hoisted_20 = { class: "sq-fields" };
 const _hoisted_21 = { class: "sq-card" };
 const _hoisted_22 = { class: "sq-card-heading" };
 const _hoisted_23 = { class: "sq-fields" };
-const _hoisted_24 = { class: "sq-footer" };
+const _hoisted_24 = { class: "sq-card" };
+const _hoisted_25 = { class: "sq-card-heading" };
+const _hoisted_26 = { class: "sq-fields" };
+const _hoisted_27 = { class: "sq-footer" };
 
 const {onMounted,reactive,ref} = await importShared('vue');
 
@@ -49,7 +52,7 @@ const _sfc_main = {
 
 const props = __props;
 const emit = __emit;
-const config = reactive({ enabled: false, notify: true, run_once: false, schedule_mode: 'auto', cron: '1 */2 * * *', interval_minutes: 121, auto_brick: false, auto_craft: false, craft_quantity: 25, craft_until_exhausted: false, brick_cron: '', brick_retry_limit: 1, cookie: '' });
+const config = reactive({ enabled: false, notify: true, run_once: false, schedule_mode: 'auto', cron: '1 */2 * * *', interval_minutes: 121, auto_brick: false, auto_craft: false, craft_quantity: 25, craft_until_exhausted: false, auto_exchange: false, exchange_quantity: 100, exchange_cron: '0 9 * * *', brick_cron: '', brick_retry_limit: 1, cookie: '' });
 const loading = ref(false);
 const loaded = ref(false);
 const saving = ref(false);
@@ -133,7 +136,7 @@ return (_ctx, _cache) => {
             size: "24"
           })
         ]),
-        _cache[12] || (_cache[12] = _createElementVNode("div", null, [
+        _cache[15] || (_cache[15] = _createElementVNode("div", null, [
           _createElementVNode("h2", null, "思齐收垃圾 · 配置"),
           _createElementVNode("p", null, "管理清理、搬砖与运行通知")
         ], -1))
@@ -150,7 +153,7 @@ return (_ctx, _cache) => {
               icon: "mdi-view-dashboard-outline",
               size: "18"
             }),
-            _cache[13] || (_cache[13] = _createElementVNode("span", { class: "sq-button-label" }, "状态页", -1))
+            _cache[16] || (_cache[16] = _createElementVNode("span", { class: "sq-button-label" }, "状态页", -1))
           ]),
           _: 1
         }),
@@ -163,7 +166,7 @@ return (_ctx, _cache) => {
           disabled: !loaded.value || saving.value,
           onClick: saveConfig
         }, {
-          default: _withCtx(() => [...(_cache[14] || (_cache[14] = [
+          default: _withCtx(() => [...(_cache[17] || (_cache[17] = [
             _createTextVNode("保存", -1)
           ]))]),
           _: 1
@@ -203,7 +206,7 @@ return (_ctx, _cache) => {
                   size: "small",
                   onClick: loadConfig
                 }, {
-                  default: _withCtx(() => [...(_cache[15] || (_cache[15] = [
+                  default: _withCtx(() => [...(_cache[18] || (_cache[18] = [
                     _createTextVNode("重新加载", -1)
                   ]))]),
                   _: 1
@@ -233,7 +236,7 @@ return (_ctx, _cache) => {
               size: "18",
               color: "#27865d"
             }),
-            _cache[16] || (_cache[16] = _createTextVNode("基础设置", -1))
+            _cache[19] || (_cache[19] = _createTextVNode("基础设置", -1))
           ])
         ]),
         _createElementVNode("div", _hoisted_9, [
@@ -275,7 +278,7 @@ return (_ctx, _cache) => {
                 size: "18",
                 color: "#27865d"
               }),
-              _cache[17] || (_cache[17] = _createTextVNode("沙滩清理", -1))
+              _cache[20] || (_cache[20] = _createTextVNode("沙滩清理", -1))
             ])
           ]),
           _createElementVNode("div", _hoisted_13, [
@@ -329,7 +332,7 @@ return (_ctx, _cache) => {
                 size: "18",
                 color: "#b66b2a"
               }),
-              _cache[18] || (_cache[18] = _createTextVNode("每日搬砖", -1))
+              _cache[21] || (_cache[21] = _createTextVNode("每日搬砖", -1))
             ]),
             _createVNode(_component_v_switch, {
               modelValue: config.auto_brick,
@@ -368,7 +371,7 @@ return (_ctx, _cache) => {
               hint: "默认 1 次，0 关闭；异常后先同步状态，未满50再继续",
               "persistent-hint": ""
             }, null, 8, ["modelValue", "disabled"]),
-            _cache[19] || (_cache[19] = _createElementVNode("p", { class: "sq-hint" }, "每日上限 50 块，按服务端零点重置。Cron 使用 MoviePilot 时区。", -1))
+            _cache[22] || (_cache[22] = _createElementVNode("p", { class: "sq-hint" }, "每日上限 50 块，按服务端零点重置。Cron 使用 MoviePilot 时区。", -1))
           ])
         ]),
         _createElementVNode("section", _hoisted_18, [
@@ -379,7 +382,7 @@ return (_ctx, _cache) => {
                 size: "18",
                 color: "#8e44ad"
               }),
-              _cache[20] || (_cache[20] = _createTextVNode("魔丸炼造", -1))
+              _cache[23] || (_cache[23] = _createTextVNode("魔丸炼造", -1))
             ])
           ]),
           _createElementVNode("div", _hoisted_20, [
@@ -398,39 +401,87 @@ return (_ctx, _cache) => {
               "persistent-hint": ""
             }, null, 8, ["modelValue", "disabled"])
           ])
+        ]),
+        _createElementVNode("section", _hoisted_21, [
+          _createElementVNode("div", _hoisted_22, [
+            _createElementVNode("h3", null, [
+              _createVNode(_component_v_icon, {
+                icon: "mdi-cash-sync",
+                size: "18",
+                color: "#b66b2a"
+              }),
+              _cache[24] || (_cache[24] = _createTextVNode("定时卖魔丸", -1))
+            ]),
+            _createVNode(_component_v_switch, {
+              modelValue: config.auto_exchange,
+              "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((config.auto_exchange) = $event)),
+              color: "#b66b2a",
+              "aria-label": "定时卖魔丸",
+              disabled: !loaded.value || saving.value,
+              density: "compact",
+              "hide-details": ""
+            }, null, 8, ["modelValue", "disabled"])
+          ]),
+          _createElementVNode("div", _hoisted_23, [
+            _createVNode(_component_v_text_field, {
+              modelValue: config.exchange_cron,
+              "onUpdate:modelValue": _cache[11] || (_cache[11] = $event => ((config.exchange_cron) = $event)),
+              disabled: !config.auto_exchange,
+              label: "卖魔丸 Cron 表达式",
+              placeholder: "0 9 * * *",
+              density: "compact",
+              variant: "outlined",
+              hint: "默认每天09:00，使用 MoviePilot 时区",
+              "persistent-hint": ""
+            }, null, 8, ["modelValue", "disabled"]),
+            _createVNode(_component_v_text_field, {
+              modelValue: config.exchange_quantity,
+              "onUpdate:modelValue": _cache[12] || (_cache[12] = $event => ((config.exchange_quantity) = $event)),
+              modelModifiers: { number: true },
+              disabled: !config.auto_exchange,
+              label: "每次出售数量",
+              type: "number",
+              min: "1",
+              max: "100",
+              density: "compact",
+              variant: "outlined",
+              hint: "单次最多100颗，库存不足时按当前库存出售",
+              "persistent-hint": ""
+            }, null, 8, ["modelValue", "disabled"])
+          ])
         ])
       ]),
-      _createElementVNode("section", _hoisted_21, [
-        _createElementVNode("div", _hoisted_22, [
+      _createElementVNode("section", _hoisted_24, [
+        _createElementVNode("div", _hoisted_25, [
           _createElementVNode("h3", null, [
             _createVNode(_component_v_icon, {
               icon: "mdi-cookie-outline",
               size: "18",
               color: "#9b680a"
             }),
-            _cache[21] || (_cache[21] = _createTextVNode("站点连接", -1))
+            _cache[25] || (_cache[25] = _createTextVNode("站点连接", -1))
           ])
         ]),
-        _createElementVNode("div", _hoisted_23, [
+        _createElementVNode("div", _hoisted_26, [
           _createVNode(_component_v_text_field, {
             modelValue: config.cookie,
-            "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((config.cookie) = $event)),
+            "onUpdate:modelValue": _cache[13] || (_cache[13] = $event => ((config.cookie) = $event)),
             type: showCookie.value ? 'text' : 'password',
             label: "思齐 Cookie",
             autocomplete: "off",
             density: "compact",
             variant: "outlined",
             "append-inner-icon": showCookie.value ? 'mdi-eye-off-outline' : 'mdi-eye-outline',
-            "onClick:appendInner": _cache[11] || (_cache[11] = $event => (showCookie.value = !showCookie.value)),
+            "onClick:appendInner": _cache[14] || (_cache[14] = $event => (showCookie.value = !showCookie.value)),
             hint: "留空自动读取 MoviePilot 站点管理中的思齐 Cookie",
             "persistent-hint": ""
           }, null, 8, ["modelValue", "type", "append-inner-icon"]),
-          _cache[22] || (_cache[22] = _createElementVNode("p", { class: "sq-hint" }, "保存后立即运行仅执行一次，随后自动关闭。", -1))
+          _cache[26] || (_cache[26] = _createElementVNode("p", { class: "sq-hint" }, "保存后立即运行仅执行一次，随后自动关闭。", -1))
         ])
       ])
     ], 8, _hoisted_6),
-    _createElementVNode("footer", _hoisted_24, [
-      _cache[24] || (_cache[24] = _createElementVNode("span", null, "v2.6.2 · xchenya", -1)),
+    _createElementVNode("footer", _hoisted_27, [
+      _cache[28] || (_cache[28] = _createElementVNode("span", null, "v2.7.0 · xchenya", -1)),
       _createVNode(_component_v_btn, {
         variant: "text",
         size: "small",
@@ -438,7 +489,7 @@ return (_ctx, _cache) => {
         loading: saving.value,
         onClick: saveConfig
       }, {
-        default: _withCtx(() => [...(_cache[23] || (_cache[23] = [
+        default: _withCtx(() => [...(_cache[27] || (_cache[27] = [
           _createTextVNode("保存配置", -1)
         ]))]),
         _: 1
@@ -449,6 +500,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-185ab6bb"]]);
+const Config = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-db91c3f3"]]);
 
 export { Config as default };

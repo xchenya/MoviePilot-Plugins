@@ -25,6 +25,9 @@
 .sq-task-heading h4 { font-size: 14px; }
 .sq-task-heading .v-chip { margin-left: auto; }
 .sq-result { margin: 12px 0 16px !important; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.sq-exchange-row { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; }
+.sq-exchange-row .v-text-field { flex: 1 1 120px; min-width: 0; }
+.sq-exchange-row .v-btn { flex: 0 0 auto; }
 .sq-next { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
 .sq-next strong { font-size: 13px; font-weight: 500; }
 .sq-tabs { border-bottom: 1px solid rgba(var(--v-theme-on-surface), .08); }
@@ -63,5 +66,6 @@
   .sq-stat strong { font-size: 21px; }
   .sq-task-grid, .sq-config-grid { grid-template-columns: 1fr; }
   .sq-task + .sq-task { border-left: 0; border-top: 1px solid rgba(var(--v-theme-on-surface), .08); }
+  .sq-exchange-row { align-items: stretch; flex-direction: column; }
   .sq-inventory { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 16px; }
 }
